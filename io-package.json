@@ -1,8 +1,12 @@
 {
   "common": {
     "name": "heizungsmodi",
-    "version": "0.7.0",
+    "version": "0.7.1",
     "news": {
+      "0.7.1": {
+        "de": "Familienkalender direkt per iCal für Warmwasser auswerten, ohne calendar.0-Datenpunkt.",
+        "en": "Read family calendar directly from iCal for hot-water scheduling, without a calendar.0 state."
+      },
       "0.7.0": {
         "en": "Optional Stiebel ISG hot-water program based on vacation, public holidays and configurable weekly times; dry-run, backup and read-back verification.",
         "de": "Optionales Stiebel-ISG-Warmwasserprogramm für Urlaub, Feiertage und konfigurierbare Wochenzeiten; Testmodus, Sicherung und Rückleseprüfung."
@@ -125,7 +129,8 @@
     "wwWeekdays": "05:30-07:30, 16:00-22:00",
     "wwFriday": "05:30-07:30, 13:00-22:00",
     "wwWeekend": "07:00-22:00",
-    "wwAtHome": "07:00-22:00"
+    "wwAtHome": "07:00-22:00",
+    "wwFamilyIcsUrl": ""
   },
   "objects": [],
   "instanceObjects": [
@@ -352,9 +357,11 @@
     }
   ],
   "encryptedNative": [
-    "wwIsgPassword"
+    "wwIsgPassword",
+    "wwFamilyIcsUrl"
   ],
   "protectedNative": [
-    "wwIsgPassword"
+    "wwIsgPassword",
+    "wwFamilyIcsUrl"
   ]
 }

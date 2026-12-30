@@ -286,19 +286,28 @@ class Heizungsmodi extends utils.Adapter {
             };
             await this.setWarmwaterResult('lastEvaluation', now.toISOString());
             await this.setWarmwaterResult('lastError', '');
-            const id = this.toStringSafe(native.wwCalendarState).trim();
-            if (!/^calendar\.0\..+\.events$/.test(id))
-                throw new Error('Select the calendar.0 events state for today');
-            const state = await this.getForeignStateAsync(id);
-            if (!state || !state.ack || (state.q ?? 0) !== 0 || state.val == null)
-                throw new Error('Today’s calendar data is unavailable or invalid; ISG unchanged');
-            const dateState = await this.getForeignStateAsync(id.replace(/\.events$/, '.date'));
-            const reportedDate = dateState && dateState.ack && (dateState.q ?? 0) === 0 ? (0, warmwater_1.dateStateKey)(dateState.val) : undefined;
-            // Do not mistake yesterday's data or tomorrow's selected state for today.
-            if (reportedDate ? reportedDate !== today : (!/\.(?:1|today)\.events$/i.test(id) || (0, warmwater_1.dayKey)(new Date(state.ts)) !== today)) {
-                throw new Error('Calendar state does not identify today; ISG unchanged');
+            const familyUrl = this.toStringSafe(native.wwFamilyIcsUrl).trim();
+            let titles;
+            if (familyUrl) {
+                // Direct iCal has priority. On a download/parse error do not fall back
+                // to a possibly stale or unrelated state and do not write to the ISG.
+                titles = await (0, warmwater_1.fetchFamilyTitles)(familyUrl, today);
             }
-            const titles = (0, warmwater_1.eventTitles)(state.val);
+            else {
+                const id = this.toStringSafe(native.wwCalendarState).trim();
+                if (!/^calendar\.0\..+\.events$/.test(id))
+                    throw new Error('Select the calendar.0 events state for today');
+                const state = await this.getForeignStateAsync(id);
+                if (!state || !state.ack || (state.q ?? 0) !== 0 || state.val == null)
+                    throw new Error('Today’s calendar data is unavailable or invalid; ISG unchanged');
+                const dateState = await this.getForeignStateAsync(id.replace(/\.events$/, '.date'));
+                const reportedDate = dateState && dateState.ack && (dateState.q ?? 0) === 0 ? (0, warmwater_1.dateStateKey)(dateState.val) : undefined;
+                // Do not mistake yesterday's data or tomorrow's selected state for today.
+                if (reportedDate ? reportedDate !== today : (!/\.(?:1|today)\.events$/i.test(id) || (0, warmwater_1.dayKey)(new Date(state.ts)) !== today)) {
+                    throw new Error('Calendar state does not identify today; ISG unchanged');
+                }
+                titles = (0, warmwater_1.eventTitles)(state.val);
+            }
             let reason = (0, warmwater_1.classifyDay)(titles, false, config);
             if (reason === 'normal' && native.wwHolidayEnabled !== false) {
                 const url = native.wwHolidayUrl?.trim() || warmwater_1.DEFAULT_HOLIDAY_URL;

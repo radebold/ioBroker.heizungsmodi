@@ -25,6 +25,8 @@ export default tseslint.config(
                 module: 'readonly',
                 __dirname: 'readonly',
                 URLSearchParams: 'readonly',
+                global: 'readonly',
+                Response: 'readonly',
             },
         },
         rules: { '@typescript-eslint/no-require-imports': 'off' },

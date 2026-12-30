@@ -147,8 +147,13 @@ Wochenprogramm der LWZ 403 SOL/ISG über die Servicewelt, unabhängig von den
 bestehenden Betriebsart-Regeln. Die Unterstützung anderer ISG-Modelle ist
 nicht nachgewiesen.
 
-- Familienkalender: Datenpunkt für die heutigen Termine unter `calendar.0`
-  auswählen (JSON-Array; oft `calendar.0.<Kalender>.1.events`).
+- Familienkalender: ab 0.7.1 bevorzugt die iCal-Adresse (basic.ics) im lokalen
+  Konfigurationsfeld hinterlegen. Die Adresse hat Vorrang und wird geschützt
+  gespeichert; der Datenpunkt bleibt leer. Alternativ den Datenpunkt für die
+  heutigen Termine unter `calendar.0` auswählen (JSON-Array; oft
+  `calendar.0.<Kalender>.1.events`). Bei einem iCal-Fehler wird nicht auf alte
+  Daten zurückgefallen. Ganztägige und zeitlich begrenzte Ereignisse, die
+  den heutigen Kalendertag in Europe/Berlin überlappen, werden berücksichtigt.
 - Urlaub: Titel enthält „Urlaub“. Ein aktiver Eintrag „Urlaub abwesend“
   hat Vorrang, auch vor Feiertagen. Nur heutige Termine werden ausgewertet.
 - Feiertage: öffentliche iCal-URL und konfigurierbare Titel-Liste für

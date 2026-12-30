@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { createServer } = require('node:http');
-const { DEFAULT_PROGRAM, parseWindows, eventTitles, dayKey, dateStateKey, classifyDay, buildProgram, parseIsgProgram, sameProgram, holidayFromIcs, IsgProgramClient } = require('../build/warmwater.js');
+const { DEFAULT_PROGRAM, parseWindows, eventTitles, dayKey, dateStateKey, classifyDay, buildProgram, parseIsgProgram, sameProgram, holidayFromIcs, familyTitlesFromIcs, fetchFamilyTitles, IsgProgramClient } = require('../build/warmwater.js');
 
 const cfg = DEFAULT_PROGRAM;
 const wed = new Date('2026-12-30T12:00:00+01:00');
@@ -73,6 +73,36 @@ test('public holiday feed matches only allowed names and Berlin dates',()=>{
     assert.equal(holidayFromIcs(feed,'2027-10-31',cfg.holidayTitles),false);
     assert.throws(()=>holidayFromIcs('<html>error</html>','2027-01-01',cfg.holidayTitles));
 });
+test('family iCal detects only events overlapping the Berlin calendar day',()=>{
+    const feed=ics([{date:'20261228',end:'20270102',title:'Urlaub'},
+        {date:'20261229',end:'20261230',title:'Urlaub abwesend'},
+        {date:'20270102',end:'20270103',title:'Urlaub abwesend'}]);
+    assert.deepEqual(familyTitlesFromIcs(feed,'2026-12-30'),['Urlaub']);
+    assert.equal(classifyDay(familyTitlesFromIcs(feed,'2026-12-29'),true,cfg),'vacation-away');
+    assert.equal(classifyDay(familyTitlesFromIcs(feed,'2027-01-02'),true,cfg),'vacation-away');
+    assert.deepEqual(familyTitlesFromIcs(feed,'2027-01-03'),[]);
+    assert.deepEqual(familyTitlesFromIcs(ics([]),'2027-01-03'),[]);
+    assert.throws(()=>familyTitlesFromIcs('<html>login</html>','2027-01-03'));
+});
+test('family iCal respects timed events crossing midnight and recurring exclusions',()=>{
+    const text=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Test//Calendar//EN',
+        'BEGIN:VEVENT','UID:timed','DTSTAMP:20261101T100000Z','DTSTART:20261230T223000Z','DTEND:20261231T000000Z','SUMMARY:Urlaub abwesend','END:VEVENT',
+        'BEGIN:VEVENT','UID:recurrent','DTSTAMP:20261101T100000Z','DTSTART;VALUE=DATE:20261229','DTEND;VALUE=DATE:20261230','RRULE:FREQ=DAILY;COUNT=4','EXDATE;VALUE=DATE:20261231','SUMMARY:Urlaub','END:VEVENT',
+        'END:VCALENDAR',''].join('\r\n');
+    assert.deepEqual(familyTitlesFromIcs(text,'2026-12-30').sort(),['Urlaub','Urlaub abwesend']);
+    assert.deepEqual(familyTitlesFromIcs(text,'2026-12-31'),['Urlaub abwesend']);
+    assert.deepEqual(familyTitlesFromIcs(text,'2027-01-01'),['Urlaub']);
+});
+test('family iCal HTTP failures never include the calendar URL',async(t)=>{
+    const original=global.fetch;
+    t.after(()=>{global.fetch=original;});
+    global.fetch=async()=>new Response('not accessible',{status:403});
+    await assert.rejects(fetchFamilyTitles('https://example.invalid/private.ics','2026-12-30'),
+        error=>error.message.includes('HTTP 403')&&!error.message.includes('private.ics'));
+    global.fetch=async()=>new Response(ics([{date:'20261230',end:'20261231',title:'Urlaub'}]),{status:200});
+    assert.deepEqual(await fetchFamilyTitles('https://example.invalid/private.ics','2026-12-30'),['Urlaub']);
+});
+
 test('ISG values roundtrip and malformed slider rejection',()=>{
     const p=buildProgram(wed,'vacation-home',cfg), html=fixture(p);
     assert.deepEqual(parseIsgProgram(html),p);
@@ -162,7 +192,21 @@ test('adapter dry-run, calendar validation, persistent backup and idempotent wri
     await adapter.evaluateWarmwater();
     assert.equal(writes,0);
     assert.equal(adapter.states.get('warmwater.status').val,'error');
-    adapter.badDate=false;
+    config.wwFamilyIcsUrl='https://example.invalid/family.ics';
+    const originalFetch=global.fetch;
+    t.after(()=>{global.fetch=originalFetch;});
+    const date=dayKey(new Date());
+    const next=new Date(date+'T12:00:00Z');next.setUTCDate(next.getUTCDate()+1);
+    const familyFeed=ics([{date:date.replace(/-/g,''),end:dayKey(next).replace(/-/g,''),title:'Urlaub'}]);
+    let failFamily=true;
+    global.fetch=async(url,options)=>{
+        if(String(url)===config.wwFamilyIcsUrl) return failFamily?new Response('forbidden',{status:403}):new Response(familyFeed,{status:200});
+        return originalFetch(url, options);
+    };
+    await adapter.evaluateWarmwater();
+    assert.equal(writes,0);
+    assert.equal(adapter.states.get('warmwater.status').val,'error');
+    failFamily=false;
     await adapter.evaluateWarmwater();
     assert.equal(writes,1);
     assert.equal(adapter.states.get('warmwater.originalProgram').val,original);

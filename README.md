@@ -131,8 +131,9 @@ Since version 0.6.5 the adapter runs in ioBroker `schedule` mode. It does not st
 ## Optional hot-water scheduling (0.7.0)
 
 The **Hot water** tab provides an independent, opt-in weekly ISG program for
-the LWZ 403 SOL. Select today's `calendar.0` family calendar event state,
-configure the ISG address and local credentials, and keep both dry-run
+the LWZ 403 SOL. Since 0.7.1, either enter the family calendar iCal URL
+(which takes priority and is stored securely), or select today's
+`calendar.0` family calendar event state. Configure the ISG address and local credentials, and keep both dry-run
 switches enabled initially. A configurable public HTTPS iCal feed and
 holiday title allow-list identify Baden-Württemberg holidays. Vacation at
 home and holidays use 07:00–22:00 by default; absence takes precedence.

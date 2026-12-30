@@ -497,11 +497,25 @@
             "en": "Writes only when the general dry-run is disabled too."
           }
         },
+        "wwFamilyIcsUrl": {
+          "type": "password",
+          "label": {
+            "de": "Familienkalender – iCal-URL (bevorzugt)",
+            "en": "Family calendar – iCal URL (preferred)"
+          },
+          "default": "",
+          "newLine": true,
+          "sm": 12,
+          "help": {
+            "de": "Google-Kalender-iCal-Adresse einfügen (basic.ics). Wenn gesetzt, wird der Datenpunkt unten nicht benötigt. Die URL wird geschützt gespeichert.",
+            "en": "Paste the Google Calendar iCal address (basic.ics). If set, the state below is not needed. URL is stored securely."
+          }
+        },
         "wwCalendarState": {
           "type": "objectId",
           "label": {
-            "de": "Familienkalender – heutige Termine (calendar.0)",
-            "en": "Family calendar – today’s events (calendar.0)"
+            "de": "Alternativ: Familienkalender – heutige Termine (calendar.0)",
+            "en": "Alternative: family calendar – today’s events (calendar.0)"
           },
           "default": "",
           "sm": 12,

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.1
+
+- Direct family calendar iCal source for hot-water scheduling, with the existing calendar.0 state as an alternative. Family URL is encrypted and protected.
+
 ## 0.7.0
 
 - Optional Stiebel ISG hot-water weekly program, vacation/holiday override, configurable time windows, dry-run, persistent original program backup and read-back verification.
