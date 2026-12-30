@@ -1,5 +1,7 @@
 # ioBroker.heizungsmodi
 
+[Deutsche Dokumentation / German documentation](README_DE.md)
+
 Calendar based heating mode control for ioBroker.
 
 The adapter evaluates Google Calendar/iCal entries or ioBroker calendar states and writes the configured operating mode to a target state, for example the operating mode state of a heating or heat pump adapter.
@@ -21,7 +23,7 @@ The adapter evaluates Google Calendar/iCal entries or ioBroker calendar states a
 - Priority based rule evaluation
 - Target value mapping for enum states: if the target state defines `common.states`, a label such as `AUTOMATIK` can be mapped to the matching enum key automatically
 - Dry-run mode enabled by default
-- Manual evaluation button under `heizungsmodi.0.control.forceEvaluation`
+- Scheduled evaluation on every instance start (default every 15 minutes). The historical forceEvaluation state cannot wake a stopped scheduled instance.
 
 ## Typical setup
 
@@ -148,3 +150,9 @@ and verifies the result. Inspect the `warmwater.*` states; invalid or missing
 calendar/ISG data prevents writing. Disabling the feature leaves the last
 program in the ISG; restore it manually if necessary. Both dry-run switches
 must be off before any live write. See [German setup](README_DE.md) for details.
+
+## Help (0.7.2)
+
+The instance configuration includes a **Help** tab with direct links to the repository documentation, independent of the central ioBroker adapter directory. The German guide explains the daily rollover, configuration, troubleshooting and all status values.
+
+For hot water, absence ("Urlaub abwesend") has priority over vacation and holidays and restores the standard weekly profile; it does not switch hot water off. The heating operating mode rules are evaluated independently.

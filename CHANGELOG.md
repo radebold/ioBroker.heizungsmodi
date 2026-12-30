@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.2
+
+- Add German documentation with daily rollover, absence priority, setup, status meanings and troubleshooting.
+- Add a direct Help tab in instance configuration and declare language-specific documentation in adapter metadata. No runtime logic changes.
+
 ## 0.7.1
 
 - Direct family calendar iCal source for hot-water scheduling, with the existing calendar.0 state as an alternative. Family URL is encrypted and protected.

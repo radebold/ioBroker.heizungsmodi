@@ -666,6 +666,55 @@
           "newLine": false
         }
       }
+    },
+    "help": {
+      "type": "panel",
+      "label": {
+        "de": "Hilfe",
+        "en": "Help"
+      },
+      "items": {
+        "_helpIntro": {
+          "type": "staticText",
+          "text": {
+            "de": "Bedienung, Kalender-Prioritäten, Warmwasserprofile, täglicher Ablauf und Fehlerdiagnose. Die Dokumentation liegt direkt auf GitHub.",
+            "en": "Setup, calendar priorities, hot-water profiles, daily evaluation and troubleshooting. Open the documentation on GitHub."
+          },
+          "newLine": true,
+          "sm": 12
+        },
+        "_helpGerman": {
+          "type": "staticLink",
+          "label": {
+            "de": "Deutsche Dokumentation öffnen",
+            "en": "Open German documentation"
+          },
+          "href": "https://github.com/radebold/ioBroker.heizungsmodi/blob/main/README_DE.md",
+          "target": "_blank",
+          "newLine": true,
+          "sm": 6
+        },
+        "_helpEnglish": {
+          "type": "staticLink",
+          "label": {
+            "de": "Englische Dokumentation öffnen",
+            "en": "Open English documentation"
+          },
+          "href": "https://github.com/radebold/ioBroker.heizungsmodi/blob/main/README.md",
+          "target": "_blank",
+          "newLine": false,
+          "sm": 6
+        },
+        "_helpStatus": {
+          "type": "staticText",
+          "text": {
+            "de": "Warmwasser: Urlaub abwesend hat Vorrang und nutzt das Standardprogramm. Urlaub zu Hause oder Feiertag: Sonderprofil nur für heute. Bei jedem erfolgreichen Tageswechsel wird der vorherige Wochentag wieder auf Standard gesetzt. Status und Fehler unter heizungsmodi.0.warmwater.* prüfen.",
+            "en": "Hot water: absence takes priority and uses the standard program. Vacation at home or a holiday overrides today only. The previous weekday returns to standard on the next successful daily evaluation. Inspect heizungsmodi.0.warmwater.* for status and errors."
+          },
+          "newLine": true,
+          "sm": 12
+        }
+      }
     }
   }
 }

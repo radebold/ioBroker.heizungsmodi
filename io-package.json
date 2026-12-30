@@ -1,8 +1,12 @@
 {
   "common": {
     "name": "heizungsmodi",
-    "version": "0.7.1",
+    "version": "0.7.2",
     "news": {
+      "0.7.2": {
+        "de": "Ausführliche deutsche Dokumentation und direkter Hilfereiter in der Instanzkonfiguration. Keine Änderung an der Steuerungslogik.",
+        "en": "Detailed German documentation and direct Help tab in instance configuration. No change to scheduling logic."
+      },
       "0.7.1": {
         "de": "Familienkalender direkt per iCal für Warmwasser auswerten, ohne calendar.0-Datenpunkt.",
         "en": "Read family calendar directly from iCal for hot-water scheduling, without a calendar.0 state."
@@ -98,7 +102,11 @@
       "type": "free",
       "license": "MIT"
     },
-    "title": "Heating Mode Scheduler"
+    "title": "Heating Mode Scheduler",
+    "docs": {
+      "en": "README.md",
+      "de": "README_DE.md"
+    }
   },
   "native": {
     "pollInterval": 900,
