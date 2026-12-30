@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.0
+
+- Optional Stiebel ISG hot-water weekly program, vacation/holiday override, configurable time windows, dry-run, persistent original program backup and read-back verification.
+
 ## 0.6.5 (2026-04-30)
 
 - Switch adapter to ioBroker `schedule` mode to reduce permanent RAM usage.

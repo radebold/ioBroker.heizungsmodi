@@ -1,6 +1,6 @@
 {
   "name": "iobroker.heizungsmodi",
-  "version": "0.6.5",
+  "version": "0.7.0",
   "description": "Calendar based heating operating mode scheduler for ioBroker",
   "author": {
     "name": "Thomas Radeboldt"
@@ -57,11 +57,12 @@
     "lint": "eslint .",
     "test:ts": "tsc -p tsconfig.json --noEmit",
     "test:package": "mocha test/package.test.js --exit",
-    "test": "npm run test:ts && npm run test:package",
+    "test": "npm run test:ts && npm run test:package && npm run test:ww",
     "translate": "translate-adapter",
     "release": "release-script",
     "prepare": "npm run build",
-    "prepack": "npm run build"
+    "prepack": "npm run build",
+    "test:ww": "npm run build && node --test test/warmwater.test.cjs"
   },
   "readmeFilename": "README.md"
 }
