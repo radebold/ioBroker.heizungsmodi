@@ -150,9 +150,9 @@ calendar/ISG data prevents writing. Disabling the feature leaves the last
 program in the ISG; restore it manually if necessary. Both dry-run switches
 must be off before any live write. See [German setup](README_DE.md) for details.
 
-## Help (0.7.2)
+## Help (0.8.1)
 
-The instance configuration includes a **Help** tab with direct links to the repository documentation, independent of the central ioBroker adapter directory. The German guide explains the daily rollover, configuration, troubleshooting and all status values.
+The instance configuration includes a **Help** tab displaying the full documentation locally in the Admin language, even without an internet connection. Direct links to the repository are still available. The German guide explains the daily rollover, configuration, troubleshooting and all status values. After editing a guide, run `npm run docs:admin` to regenerate the embedded help; `npm run docs:check` verifies that it matches.
 
 In legacy separate mode, absence ("Urlaub abwesend") takes priority over vacation and holidays and restores the standard weekly profile. In shared mode, absence may select standby and no comfort slots for the current day.
 

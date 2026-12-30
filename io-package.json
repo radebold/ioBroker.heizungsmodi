@@ -1,8 +1,12 @@
 {
   "common": {
     "name": "heizungsmodi",
-    "version": "0.8.0",
+    "version": "0.8.1",
     "news": {
+      "0.8.1": {
+        "de": "Vollständige deutsch-/englischsprachige Dokumentation direkt im Hilfe-Reiter, offline verfügbar. Keine Änderung der Steuerungslogik.",
+        "en": "Complete German/English documentation embedded in Help, available offline. No change to scheduling logic."
+      },
       "0.8.0": {
         "de": "Optionale gemeinsame Kalenderregeln für Heizungsmodus und Warmwasser, Abwesenheitsprofil und Sommer-/Winterautomatik mit Temperatur-Hysterese.",
         "en": "Optional shared calendar rules for heating and hot water, absence profile and temperature-based seasonal hysteresis."

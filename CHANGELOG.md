@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.1
+
+- Show the full German and English documentation directly in the offline Admin Help tab; retain the external GitHub links.
+- Add dependency-free generation and synchronization check for the embedded guide. No change to control logic.
+
 ## 0.8.0
 
 - Optional shared daily calendar rules for heating mode and hot-water profiles; absence priority, optional holiday source and explicit default heating mode.

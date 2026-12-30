@@ -231,6 +231,6 @@ Bei bestehender Instanz ist kein erneutes Anlegen erforderlich. Konfiguration vo
 
 ## 9. Hilfe
 
-Ab Version 0.7.2 ist diese Dokumentation direkt über den Reiter **Hilfe** in der Instanzkonfiguration verlinkt. Das allgemeine Fragezeichen des ioBroker-Admin kann auf das zentrale Adapterverzeichnis führen; für nicht dort gelistete Adapter kann der Link fehlschlagen. Der eigene Hilfereiter führt direkt zu GitHub und ist nicht von einem Eintrag im zentralen Verzeichnis abhängig.
+Seit Version 0.8.1 wird diese Dokumentation direkt im Reiter **Hilfe** der Instanzkonfiguration angezeigt und ist auch ohne Internetverbindung verfügbar. Die Anzeigesprache folgt der Admin-Sprache. Die GitHub-Links stehen zusätzlich zur Verfügung. Das allgemeine Fragezeichen des ioBroker-Admin kann weiterhin auf das zentrale Adapterverzeichnis führen; für nicht dort gelistete Adapter kann der Link fehlschlagen.
 
 [Änderungen](CHANGELOG.md) · [Fehler melden](https://github.com/radebold/ioBroker.heizungsmodi/issues) · [Lizenz](LICENSE)
