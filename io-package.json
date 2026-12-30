@@ -1,8 +1,12 @@
 {
   "common": {
     "name": "heizungsmodi",
-    "version": "0.7.2",
+    "version": "0.8.0",
     "news": {
+      "0.8.0": {
+        "de": "Optionale gemeinsame Kalenderregeln für Heizungsmodus und Warmwasser, Abwesenheitsprofil und Sommer-/Winterautomatik mit Temperatur-Hysterese.",
+        "en": "Optional shared calendar rules for heating and hot water, absence profile and temperature-based seasonal hysteresis."
+      },
       "0.7.2": {
         "de": "Ausführliche deutsche Dokumentation und direkter Hilfereiter in der Instanzkonfiguration. Keine Änderung an der Steuerungslogik.",
         "en": "Detailed German documentation and direct Help tab in instance configuration. No change to scheduling logic."
@@ -138,7 +142,44 @@
     "wwFriday": "05:30-07:30, 13:00-22:00",
     "wwWeekend": "07:00-22:00",
     "wwAtHome": "07:00-22:00",
-    "wwFamilyIcsUrl": ""
+    "wwFamilyIcsUrl": "",
+    "unifiedEnabled": false,
+    "unifiedDryRun": true,
+    "unifiedRules": [
+      {
+        "enabled": true,
+        "pattern": "Urlaub abwesend",
+        "compare": "contains",
+        "mode": "1",
+        "profile": "off",
+        "priority": 300
+      },
+      {
+        "enabled": true,
+        "pattern": "Urlaub",
+        "compare": "contains",
+        "mode": "11",
+        "profile": "home",
+        "priority": 200
+      },
+      {
+        "enabled": true,
+        "pattern": "Feiertag",
+        "compare": "equals",
+        "mode": "11",
+        "profile": "home",
+        "priority": 100
+      }
+    ],
+    "unifiedDefaultMode": "11",
+    "wwSummerEnabled": false,
+    "wwTemperatureState": "javascript.0.Wetterstation.Aussentemperatur",
+    "wwSummerOn": 20,
+    "wwSummerOff": 18,
+    "wwTemperatureMaxAge": 120,
+    "wwSummerWeekdays": "16:00-22:00",
+    "wwSummerFriday": "16:00-22:00",
+    "wwSummerWeekend": "16:00-22:00"
   },
   "objects": [],
   "instanceObjects": [
@@ -356,6 +397,71 @@
       "common": {
         "role": "text",
         "name": "Last evaluation (local date/time)",
+        "type": "string",
+        "read": true,
+        "write": false,
+        "def": ""
+      },
+      "native": {}
+    },
+    {
+      "_id": "warmwater.season",
+      "type": "state",
+      "common": {
+        "role": "text",
+        "name": "Current seasonal hot-water profile (summer/winter)",
+        "type": "string",
+        "read": true,
+        "write": false,
+        "def": ""
+      },
+      "native": {}
+    },
+    {
+      "_id": "warmwater.outdoorTemperature",
+      "type": "state",
+      "common": {
+        "role": "text",
+        "name": "Last valid outdoor temperature (°C)",
+        "type": "string",
+        "read": true,
+        "write": false,
+        "def": ""
+      },
+      "native": {}
+    },
+    {
+      "_id": "warmwater.temperatureStatus",
+      "type": "state",
+      "common": {
+        "role": "text",
+        "name": "Outdoor temperature validity and fallback",
+        "type": "string",
+        "read": true,
+        "write": false,
+        "def": ""
+      },
+      "native": {}
+    },
+    {
+      "_id": "warmwater.seasonLastChange",
+      "type": "state",
+      "common": {
+        "role": "text",
+        "name": "Last seasonal profile change (ISO UTC)",
+        "type": "string",
+        "read": true,
+        "write": false,
+        "def": ""
+      },
+      "native": {}
+    },
+    {
+      "_id": "warmwater.profile",
+      "type": "state",
+      "common": {
+        "role": "text",
+        "name": "Selected hot-water profile (standard/home/off)",
         "type": "string",
         "read": true,
         "write": false,

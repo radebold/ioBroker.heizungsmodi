@@ -1,4 +1,5 @@
 import { sync } from 'node-ical';
+import type { Profile } from './rules';
 
 export interface ProgramValue {
     name: string;
@@ -98,13 +99,19 @@ export function parseWindows(text: string): string[] {
 /** All seven days are reset to the configured standard profile. Only today's
  * weekday is overridden; tomorrow's evaluation automatically restores it. */
 export function buildProgram(date: Date, reason: DayReason, cfg: WarmwaterConfig): ProgramValue[] {
+    return buildProfileProgram(date, reason === 'holiday' || reason === 'vacation-home' ? 'home' : 'standard', cfg);
+}
+
+/** Restore the complete seasonal baseline; an exception changes only today's weekday. */
+export function buildProfileProgram(date: Date, profile: Profile, cfg: WarmwaterConfig): ProgramValue[] {
     const standard = [parseWindows(cfg.weekdays),parseWindows(cfg.friday),parseWindows(cfg.weekend)];
     const home = parseWindows(cfg.atHome);
     const weekday = (new Date(dayKey(date) + 'T12:00:00Z').getUTCDay()+6)%7;
     const output: ProgramValue[] = [];
     for(let d=0; d<7; d++) {
         const normal = standard[d<4?0:d===4?1:2];
-        const values = d===weekday && (reason==='holiday' || reason==='vacation-home') ? home : normal;
+        const values = d === weekday && profile === 'home' ? home :
+            d === weekday && profile === 'off' ? ['128;128','128;128','128;128'] : normal;
         for(let slot=0;slot<3;slot++) output.push({name:'val'+(298+d*3+slot),value:values[slot]});
     }
     return output;

@@ -139,8 +139,7 @@ the LWZ 403 SOL. Since 0.7.1, either enter the family calendar iCal URL
 switches enabled initially. A configurable public HTTPS iCal feed and
 holiday title allow-list identify Baden-Württemberg holidays. Vacation at
 home and holidays use 07:00–22:00 by default; absence takes precedence.
-The standard Mon–Thu, Friday and weekend windows are editable. Weather
-and summer profiles are deferred.
+The standard Mon–Thu, Friday and weekend windows are editable. Optional outdoor-temperature summer profiles are available from version 0.8.0.
 
 Only the current weekday is overridden; subsequent runs restore the
 configured standard on the other weekdays. Manual schedule deviations
@@ -155,4 +154,22 @@ must be off before any live write. See [German setup](README_DE.md) for details.
 
 The instance configuration includes a **Help** tab with direct links to the repository documentation, independent of the central ioBroker adapter directory. The German guide explains the daily rollover, configuration, troubleshooting and all status values.
 
-For hot water, absence ("Urlaub abwesend") has priority over vacation and holidays and restores the standard weekly profile; it does not switch hot water off. The heating operating mode rules are evaluated independently.
+In legacy separate mode, absence ("Urlaub abwesend") takes priority over vacation and holidays and restores the standard weekly profile. In shared mode, absence may select standby and no comfort slots for the current day.
+
+
+## Shared rules and automatic seasonal profiles (0.8.0)
+
+Enable **Shared calendar rules** under General to opt in. Legacy separate rules and credentials are retained. The protected family iCal URL (or alternative calendar.0 state) is now in Calendar; the shared rule table uses this one family source. Public holidays are optional and add a synthetic "Feiertag" title if needed.
+
+| Priority | Title match | Heating mode | Hot water |
+|---:|---|---|---|
+| 300 | contains Urlaub abwesend | 1 BEREITSCHAFT | No comfort slots today |
+| 200 | contains Urlaub | 11 AUTOMATIK | At-home profile today |
+| 100 | equals Feiertag | 11 AUTOMATIK | At-home profile today |
+| Default | No match | Configurable, initially 11 | Seasonal baseline |
+
+The highest matching rule determines both outputs. A shared dry-run protects both; keep it on and inspect result.* and warmwater.*. General and hot-water dry-runs also protect shared writes. Legacy mode remains the default. Shared rules evaluate the entire current Berlin calendar day rather than the legacy heating-mode start/end offsets.
+
+The optional summer profile switches at 20 °C and returns to winter below 18 °C by default. Thresholds, temperature state, maximum sensor age (120 minutes) and Mo–Thu, Friday and weekend windows (all 16:00–22:00 initially) are configurable. The previous season persists across restarts and invalid/missing/stale temperature data. Without a persisted season winter is used. Home/holiday and absence exceptions override today's baseline. Season automation affects hot-water windows only. Inspect warmwater.season, outdoorTemperature, temperatureStatus, seasonLastChange and profile.
+
+An empty day's comfort windows are encoded as three unused slots. This is tested against a simulated ISG only, not a physical LWZ. It is not a guarantee of no water heating; appliance settings remain active. Standby also affects space heating. Verify dry-run and actual device behavior before relying on absence automation.

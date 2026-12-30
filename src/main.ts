@@ -1,6 +1,8 @@
 import * as utils from '@iobroker/adapter-core';
 import { createHash } from 'node:crypto';
-import { buildProgram, classifyDay, dateStateKey, dayKey, DEFAULT_HOLIDAY_URL, DEFAULT_PROGRAM, eventTitles, fetchFamilyTitles, fetchHoliday, IsgProgramClient, sameProgram, WarmwaterConfig } from './warmwater';
+import { buildProgram, buildProfileProgram, classifyDay, dateStateKey, dayKey, DEFAULT_HOLIDAY_URL, DEFAULT_PROGRAM, eventTitles, fetchFamilyTitles, fetchHoliday, IsgProgramClient, sameProgram, WarmwaterConfig } from './warmwater';
+
+import { chooseSeason, findUnifiedRule, holidayCanChangeRule, MODES, normalizeUnifiedRules, Season, validTemperature } from './rules';
 
 interface CalendarSourceConfig {
     enabled?: boolean;
@@ -56,6 +58,18 @@ interface WarmwaterNativeConfig {
     wwFriday?: string;
     wwWeekend?: string;
     wwAtHome?: string;
+    unifiedEnabled?: boolean;
+    unifiedDryRun?: boolean;
+    unifiedRules?: unknown;
+    unifiedDefaultMode?: string;
+    wwSummerEnabled?: boolean;
+    wwTemperatureState?: string;
+    wwSummerOn?: number;
+    wwSummerOff?: number;
+    wwTemperatureMaxAge?: number;
+    wwSummerWeekdays?: string;
+    wwSummerFriday?: string;
+    wwSummerWeekend?: string;
 }
 
 interface CalendarEvent {
@@ -93,8 +107,7 @@ class Heizungsmodi extends utils.Adapter {
             await this.setStateAsync('info.connection', { val: true, ack: true });
             await this.setStateAsync('result.dryRun', { val: this.getConfig().dryRun, ack: true });
 
-            await this.evaluateHeatingMode('scheduled-start');
-            await this.evaluateWarmwater();
+            await this.evaluateAll('scheduled-start');
         } finally {
             await this.finishScheduledRun();
         }
@@ -131,8 +144,7 @@ class Heizungsmodi extends utils.Adapter {
 
         if (id === `${this.namespace}.control.forceEvaluation` && state.val === true) {
             await this.setStateAsync('control.forceEvaluation', { val: false, ack: true });
-            await this.evaluateHeatingMode('manual');
-            await this.evaluateWarmwater();
+            await this.evaluateAll('manual');
             return;
         }
 
@@ -141,8 +153,17 @@ class Heizungsmodi extends utils.Adapter {
             .filter(source => source.enabled && source.sourceType === 'state' && source.stateId)
             .map(source => source.stateId as string);
 
-        if (sourceStateIds.includes(id)) {
+        if (!(this.config as WarmwaterNativeConfig).unifiedEnabled && sourceStateIds.includes(id)) {
             await this.evaluateHeatingMode(`state-change:${id}`);
+        }
+    }
+
+    private async evaluateAll(trigger: string): Promise<void> {
+        if ((this.config as WarmwaterNativeConfig).unifiedEnabled === true) {
+            await this.evaluateWarmwater(true, trigger);
+        } else {
+            await this.evaluateHeatingMode(trigger);
+            await this.evaluateWarmwater();
         }
     }
 
@@ -316,6 +337,11 @@ class Heizungsmodi extends utils.Adapter {
 
     private async ensureWarmwaterObjects(): Promise<void> {
         for (const [id, label] of Object.entries({
+            season: 'Current seasonal hot-water profile (summer/winter)',
+            outdoorTemperature: 'Last valid outdoor temperature (°C)',
+            temperatureStatus: 'Outdoor temperature validity and fallback',
+            seasonLastChange: 'Last seasonal profile change (ISO UTC)',
+            profile: 'Selected hot-water profile (standard/home/off)',
             status: 'Hot-water program status',
             reason: 'Reason for current program',
             currentProgram: 'Last read ISG program (JSON)',
@@ -333,17 +359,79 @@ class Heizungsmodi extends utils.Adapter {
         }
     }
 
-    private async evaluateWarmwater(): Promise<void> {
+    private async getSeason(native: WarmwaterNativeConfig, now: Date): Promise<Season> {
+        const previous = await this.getStateAsync('warmwater.season');
+        const last: Season = previous?.val === 'summer' ? 'summer' : 'winter';
+        let season: Season = 'winter';
+        if (native.wwSummerEnabled === true) {
+            const on = native.wwSummerOn ?? 20, off = native.wwSummerOff ?? 18;
+            const maxAge = native.wwTemperatureMaxAge ?? 120;
+            if (!Number.isFinite(maxAge) || maxAge <= 0) throw new Error('Invalid outdoor temperature maximum age');
+            const id = this.toStringSafe(native.wwTemperatureState).trim();
+            let temperature: number | undefined;
+            try {
+                temperature = validTemperature(id ? await this.getForeignStateAsync(id) : undefined, now.getTime(), maxAge);
+            } catch { /* Missing/unavailable sensor: retain persisted season. */ }
+            // Validate thresholds even when the sensor is unavailable.
+            season = chooseSeason(last, temperature, on, off);
+            if (temperature === undefined) {
+                await this.setWarmwaterResult('temperatureStatus', 'unavailable; retaining ' + last);
+            } else {
+                await this.setWarmwaterResult('outdoorTemperature', String(temperature));
+                await this.setWarmwaterResult('temperatureStatus', 'valid');
+            }
+        } else {
+            await this.setWarmwaterResult('temperatureStatus', 'disabled');
+        }
+        if (previous?.val !== season) {
+            await this.setWarmwaterResult('season', season);
+            await this.setWarmwaterResult('seasonLastChange', now.toISOString());
+        }
+        return season;
+    }
+
+    private async readFamilyTitles(native: WarmwaterNativeConfig, today: string): Promise<string[]> {
+        const familyUrl = this.toStringSafe(native.wwFamilyIcsUrl).trim();
+        if (familyUrl) return fetchFamilyTitles(familyUrl, today);
+        const id = this.toStringSafe(native.wwCalendarState).trim();
+        if (!/^calendar\.0\..+\.events$/.test(id)) throw new Error('Select the family calendar iCal URL or calendar.0 events state for today');
+        const state = await this.getForeignStateAsync(id);
+        if (!state || !state.ack || (state.q ?? 0) !== 0 || state.val == null) throw new Error('Today’s calendar data is unavailable or invalid; ISG unchanged');
+        const dateState = await this.getForeignStateAsync(id.replace(/\.events$/, '.date'));
+        const reportedDate = dateState && dateState.ack && (dateState.q ?? 0) === 0 ? dateStateKey(dateState.val) : undefined;
+        if (reportedDate ? reportedDate !== today : (!/\.(?:1|today)\.events$/i.test(id) || dayKey(new Date(state.ts)) !== today)) {
+            throw new Error('Calendar state does not identify today; ISG unchanged');
+        }
+        return eventTitles(state.val);
+    }
+
+    private async isHoliday(native: WarmwaterNativeConfig, today: string, holidayTitles: string): Promise<boolean> {
+        const url = native.wwHolidayUrl?.trim() || DEFAULT_HOLIDAY_URL;
+        const signature = createHash('sha256').update(url + '\n' + holidayTitles).digest('hex');
+        const previous = await this.getStateAsync('warmwater.holidayCache');
+        if (typeof previous?.val === 'string') {
+            try {
+                const cache = JSON.parse(previous.val) as { date?: string; signature?: string; holiday?: boolean };
+                if (cache.date === today && cache.signature === signature && typeof cache.holiday === 'boolean') return cache.holiday;
+            } catch { /* Invalid cache is replaced by a fresh download. */ }
+        }
+        const holiday = await fetchHoliday(url, today, holidayTitles);
+        await this.setWarmwaterResult('holidayCache', JSON.stringify({ date: today, signature, holiday }));
+        return holiday;
+    }
+
+    private async evaluateWarmwater(unified = false, trigger = 'scheduled-start'): Promise<void> {
         const native = this.config as WarmwaterNativeConfig & HeatingAdapterConfig;
         await this.ensureWarmwaterObjects();
-        if (native.wwEnabled !== true) {
+        if (native.wwEnabled !== true && !unified) {
             await this.setWarmwaterResult('status', 'disabled');
             return;
         }
+        let sharedDecisionReady = false;
         try {
             const now = new Date();
             const today = dayKey(now);
-            const dryRun = native.dryRun !== false || native.wwDryRun !== false;
+            const dryRun = native.dryRun !== false || (native.wwEnabled === true && native.wwDryRun !== false) || (unified && native.unifiedDryRun !== false);
             const config: WarmwaterConfig = {
                 weekdays: native.wwWeekdays ?? DEFAULT_PROGRAM.weekdays,
                 friday: native.wwFriday ?? DEFAULT_PROGRAM.friday,
@@ -355,45 +443,71 @@ class Heizungsmodi extends utils.Adapter {
             };
             await this.setWarmwaterResult('lastEvaluation', now.toISOString());
             await this.setWarmwaterResult('lastError', '');
-            const familyUrl = this.toStringSafe(native.wwFamilyIcsUrl).trim();
-            let titles: string[];
-            if (familyUrl) {
-                // Direct iCal has priority. On a download/parse error do not fall back
-                // to a possibly stale or unrelated state and do not write to the ISG.
-                titles = await fetchFamilyTitles(familyUrl, today);
+            if (unified) {
+                await this.setStateChangedAsync('result.dryRun', {val:dryRun,ack:true});
+                await this.setStateChangedAsync('result.lastEvaluation', {val:now.getTime(),ack:true});
+                await this.setStateChangedAsync('result.lastError', {val:'',ack:true});
+            }
+            const titles = await this.readFamilyTitles(native, today);
+            let reason: string;
+            let desired: ReturnType<typeof buildProgram> | undefined;
+            let season: Season = 'winter';
+            if (native.wwEnabled === true) {
+                season = await this.getSeason(native, now);
+                if (season === 'summer') {
+                    config.weekdays = native.wwSummerWeekdays ?? '16:00-22:00';
+                    config.friday = native.wwSummerFriday ?? '16:00-22:00';
+                    config.weekend = native.wwSummerWeekend ?? '16:00-22:00';
+                }
+            }
+            if (unified) {
+                const rules = normalizeUnifiedRules(native.unifiedRules);
+                const holiday = native.wwHolidayEnabled !== false && holidayCanChangeRule(titles, rules)
+                    ? await this.isHoliday(native, today, config.holidayTitles) : false;
+                const winner = findUnifiedRule(titles, holiday, rules);
+                const profile = winner?.rule.profile ?? 'standard';
+                const mode = winner?.rule.mode ?? String(native.unifiedDefaultMode ?? '11');
+                if (!MODES.includes(mode)) throw new Error('Invalid default heating mode in shared rules');
+                reason = profile === 'off' ? 'vacation-away' : profile === 'home'
+                    ? (winner?.title.trim().toLocaleLowerCase('de-DE') === 'feiertag' ? 'holiday' : 'vacation-home') : 'normal';
+                if (native.wwEnabled === true) desired = buildProfileProgram(now, profile, config);
+                await this.setWarmwaterResult('profile', profile);
+                await this.setStateChangedAsync('result.activeRule', {val:winner?.rule.pattern ?? 'default',ack:true});
+                await this.setStateChangedAsync('result.matchedEvent', {val:winner?.title ?? '',ack:true});
+                await this.setStateChangedAsync('result.currentMode', {val:mode,ack:true});
+                if (dayKey(new Date()) !== today) throw new Error('Date changed during evaluation; retry next run');
+                sharedDecisionReady = true;
+                // Both actions use the same validated calendar decision. A device failure
+                // on one output must not prevent the other (e.g. return to AUTOMATIK).
+                try {
+                    const heating = this.getConfig();
+                    heating.dryRun = dryRun;
+                    if (mode === 'unchanged') {
+                        await this.setStateChangedAsync('result.lastWrite', {val:'Heating mode unchanged by shared rule',ack:true});
+                    } else if (!heating.targetState) {
+                        throw new Error('Configure the heating operating mode state');
+                    } else {
+                        await this.writeHeatingMode(heating.targetState, mode, heating, trigger);
+                    }
+                } catch (error) {
+                    const message = this.errorToString(error);
+                    this.log.error('Shared heating mode: ' + message);
+                    await this.setStateChangedAsync('result.lastError', {val:message,ack:true});
+                }
             } else {
-                const id = this.toStringSafe(native.wwCalendarState).trim();
-                if (!/^calendar\.0\..+\.events$/.test(id)) throw new Error('Select the calendar.0 events state for today');
-                const state = await this.getForeignStateAsync(id);
-                if (!state || !state.ack || (state.q ?? 0) !== 0 || state.val == null) throw new Error('Today’s calendar data is unavailable or invalid; ISG unchanged');
-                const dateState = await this.getForeignStateAsync(id.replace(/\.events$/, '.date'));
-                const reportedDate = dateState && dateState.ack && (dateState.q ?? 0) === 0 ? dateStateKey(dateState.val) : undefined;
-                // Do not mistake yesterday's data or tomorrow's selected state for today.
-                if (reportedDate ? reportedDate !== today : (!/\.(?:1|today)\.events$/i.test(id) || dayKey(new Date(state.ts)) !== today)) {
-                    throw new Error('Calendar state does not identify today; ISG unchanged');
+                let legacyReason = classifyDay(titles, false, config);
+                if (legacyReason === 'normal' && native.wwHolidayEnabled !== false) {
+                    legacyReason = classifyDay(titles, await this.isHoliday(native,today,config.holidayTitles),config);
                 }
-                titles = eventTitles(state.val);
+                reason = legacyReason;
+                desired = buildProgram(now, legacyReason, config);
+                await this.setWarmwaterResult('profile', legacyReason === 'holiday' || legacyReason === 'vacation-home' ? 'home' : 'standard');
             }
-            let reason = classifyDay(titles, false, config);
-            if (reason === 'normal' && native.wwHolidayEnabled !== false) {
-                const url = native.wwHolidayUrl?.trim() || DEFAULT_HOLIDAY_URL;
-                const signature = createHash('sha256').update(url + '\n' + config.holidayTitles).digest('hex');
-                let holiday: boolean | undefined;
-                const previous = await this.getStateAsync('warmwater.holidayCache');
-                if (typeof previous?.val === 'string') {
-                    try {
-                        const cache = JSON.parse(previous.val) as { date?: string; signature?: string; holiday?: boolean };
-                        if (cache.date === today && cache.signature === signature && typeof cache.holiday === 'boolean') holiday = cache.holiday;
-                    } catch { /* Invalid cache is replaced by a fresh download. */ }
-                }
-                if (holiday === undefined) {
-                    holiday = await fetchHoliday(url, today, config.holidayTitles);
-                    await this.setWarmwaterResult('holidayCache', JSON.stringify({ date: today, signature, holiday }));
-                }
-                reason = classifyDay(titles, holiday, config);
-            }
-            const desired = buildProgram(now, reason, config);
             await this.setWarmwaterResult('reason', reason);
+            if (!desired) {
+                await this.setWarmwaterResult('status', 'disabled');
+                return;
+            }
             await this.setWarmwaterResult('desiredProgram', JSON.stringify(desired));
             const address = this.toStringSafe(native.wwIsgAddress).trim();
             if (!address) throw new Error('Configure the ISG base URL');
@@ -411,13 +525,11 @@ class Heizungsmodi extends utils.Adapter {
             }
             const original = await this.getStateAsync('warmwater.originalProgram');
             if (!original?.val) {
-                // Save and verify the persistent backup before the first live write.
                 const serialized = JSON.stringify(current);
                 await this.setWarmwaterResult('originalProgram', serialized);
                 const stored = await this.getStateAsync('warmwater.originalProgram');
                 if (stored?.val !== serialized) throw new Error('Could not store original program; ISG unchanged');
             }
-            // Avoid writing yesterday's decision if a slow HTTP request crossed midnight.
             if (dayKey(new Date()) !== today) throw new Error('Date changed during evaluation; retry next run');
             await client.write(desired);
             await this.setWarmwaterResult('currentProgram', JSON.stringify(desired));
@@ -428,6 +540,9 @@ class Heizungsmodi extends utils.Adapter {
             this.log.error('Hot-water program: ' + message);
             await this.setWarmwaterResult('lastError', message);
             await this.setWarmwaterResult('status', 'error');
+            if (unified && !sharedDecisionReady) {
+                await this.setStateChangedAsync('result.lastError', {val:message,ack:true});
+            }
         }
     }
 

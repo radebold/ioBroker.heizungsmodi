@@ -11,11 +11,39 @@
         "_intro": {
           "type": "staticText",
           "text": {
-            "en": "The adapter reads one Google/iCal calendar and writes the matching Stiebel ISG operating mode to the selected target state. Start with dry-run enabled.",
-            "de": "Der Adapter liest einen Google/iCal-Kalender und schreibt die passende Stiebel-ISG-Betriebsart in den ausgewählten Ziel-State. Zuerst mit aktivem Dry-Run testen."
+            "de": "Gemeinsame Steuerung: ein Kalender entscheidet über Heizungs-Betriebsart und Warmwasserprofil. Bestehende getrennte Steuerung bleibt verfügbar.",
+            "en": "Shared control: one calendar determines heating mode and hot-water profile. Legacy separate control remains available."
           },
           "newLine": true,
           "sm": 12
+        },
+        "unifiedEnabled": {
+          "type": "checkbox",
+          "label": {
+            "de": "Gemeinsame Kalender-Regeln aktivieren",
+            "en": "Enable shared calendar rules"
+          },
+          "default": false,
+          "sm": 6,
+          "newLine": true,
+          "help": {
+            "de": "Ersetzt die bisher getrennte Auswertung. Bestehende Regeln bleiben gespeichert.",
+            "en": "Replaces separate evaluation; existing rules are retained."
+          }
+        },
+        "unifiedDryRun": {
+          "type": "checkbox",
+          "label": {
+            "de": "Gemeinsamer Testmodus (beide Ausgänge)",
+            "en": "Shared dry-run (both outputs)"
+          },
+          "default": true,
+          "sm": 6,
+          "hidden": "data.unifiedEnabled !== true",
+          "help": {
+            "de": "Vor Livebetrieb testen. Auch der allgemeine Testmodus und, bei aktivem Warmwasser, der Warmwasser-Testmodus müssen deaktiviert sein.",
+            "en": "Test before live use. General dry-run and, if hot water is enabled, hot-water dry-run must also be off."
+          }
         },
         "dryRun": {
           "type": "checkbox",
@@ -60,8 +88,8 @@
         "_scheduleInfo": {
           "type": "staticText",
           "text": {
-            "en": "This adapter runs in ioBroker scheduled mode. It starts only at the instance cron schedule, checks the calendar once, writes the mode if needed, and then stops again. Adjust the rhythm in the instance schedule, not here.",
-            "de": "Dieser Adapter läuft im ioBroker-Zeitplanmodus. Er startet nur nach dem Instanz-Cron-Zeitplan, prüft den Kalender einmal, schreibt bei Bedarf die Betriebsart und beendet sich danach wieder. Den Rhythmus stellst du im Instanz-Zeitplan ein, nicht hier."
+            "de": "Läuft im ioBroker-Zeitplanmodus: bei jedem Start einmal prüfen, bei Bedarf schreiben und beenden. Intervall im Instanz-Zeitplan einstellen.",
+            "en": "Runs in ioBroker schedule mode: one evaluation at each start, write if needed, then exit. Set interval in the instance schedule."
           },
           "newLine": true,
           "sm": 12
@@ -79,7 +107,8 @@
           "help": {
             "en": "Example: 60 means the selected operating mode becomes active one hour before the event starts.",
             "de": "Beispiel: 60 bedeutet, dass die gewählte Betriebsart eine Stunde vor Terminbeginn aktiv wird."
-          }
+          },
+          "hidden": "data.unifiedEnabled === true"
         },
         "postEndMinutes": {
           "type": "number",
@@ -94,7 +123,8 @@
           "help": {
             "en": "0 = until event end. 60 = keep for 60 minutes after event end. -60 = stop 60 minutes before event end.",
             "de": "0 = bis Terminende. 60 = noch 60 Minuten nach Terminende halten. -60 = bereits 60 Minuten vor Terminende beenden."
-          }
+          },
+          "hidden": "data.unifiedEnabled === true"
         },
         "setDefaultWhenNoMatch": {
           "type": "checkbox",
@@ -104,7 +134,8 @@
           },
           "default": false,
           "newLine": true,
-          "sm": 6
+          "sm": 6,
+          "hidden": "data.unifiedEnabled === true"
         },
         "defaultMode": {
           "type": "select",
@@ -168,7 +199,8 @@
           "help": {
             "en": "Only written when default writing is enabled.",
             "de": "Wird nur geschrieben, wenn das Schreiben der Standard-Betriebsart aktiviert ist."
-          }
+          },
+          "hidden": "data.unifiedEnabled === true"
         }
       }
     },
@@ -186,7 +218,8 @@
             "de": "Füge hier die private Google-iCal-URL ein, die auf basic.ics endet. Die URL wird bewusst lesbar in der Konfiguration gespeichert, damit sie in dieser Maske nicht als Zeichensalat erscheint."
           },
           "newLine": true,
-          "sm": 12
+          "sm": 12,
+          "hidden": "data.unifiedEnabled === true"
         },
         "calendarId": {
           "type": "text",
@@ -200,7 +233,8 @@
           "help": {
             "en": "Internal short name. Use exactly the same value in the rules.",
             "de": "Interner Kurzname. Genau diesen Wert verwendest du in den Regeln."
-          }
+          },
+          "hidden": "data.unifiedEnabled === true"
         },
         "calendarIcsUrl": {
           "type": "text",
@@ -213,6 +247,76 @@
           "help": {
             "en": "Use the Google Calendar private iCal address, not the embed URL. It normally starts with https://calendar.google.com/calendar/ical/ and ends with /basic.ics.",
             "de": "Nutze die private iCal-Adresse des Google-Kalenders, nicht die Embed-URL. Sie beginnt normalerweise mit https://calendar.google.com/calendar/ical/ und endet mit /basic.ics."
+          },
+          "hidden": "data.unifiedEnabled === true"
+        },
+        "wwFamilyIcsUrl": {
+          "type": "password",
+          "label": {
+            "de": "Familienkalender – iCal-URL (Warmwasser / gemeinsame Regeln)",
+            "en": "Family calendar – iCal URL (hot water/shared rules)"
+          },
+          "default": "",
+          "newLine": true,
+          "sm": 12,
+          "help": {
+            "de": "Vorhandene Warmwasser-URL wird übernommen. Wenn gesetzt, wird der alternative Datenpunkt nicht benötigt. Geschützt gespeichert.",
+            "en": "Existing hot-water URL is retained. If set, alternative state is not needed. Protected storage."
+          }
+        },
+        "wwCalendarState": {
+          "type": "objectId",
+          "label": {
+            "de": "Alternativ: Familienkalender – heutige Termine (calendar.0)",
+            "en": "Alternative: family calendar – today’s events (calendar.0)"
+          },
+          "default": "",
+          "sm": 12,
+          "newLine": true,
+          "types": [
+            "state"
+          ],
+          "help": {
+            "de": "Den heutigen JSON-Events-State wählen; häufig calendar.0.<Kalender>.1.events.",
+            "en": "Select today’s JSON events state; often calendar.0.<calendar>.1.events."
+          }
+        },
+        "wwHolidayEnabled": {
+          "type": "checkbox",
+          "label": {
+            "de": "Gesetzliche Feiertage erkennen",
+            "en": "Detect public holidays"
+          },
+          "default": true,
+          "sm": 12,
+          "newLine": true
+        },
+        "wwHolidayUrl": {
+          "type": "text",
+          "label": {
+            "de": "Öffentliche Feiertags-iCal-URL",
+            "en": "Public holiday iCal URL"
+          },
+          "default": "https://calendar.google.com/calendar/ical/de.german%23holiday%40group.v.calendar.google.com/public/basic.ics",
+          "sm": 12,
+          "newLine": true,
+          "help": {
+            "de": "Optional; nur bei Bedarf geladen, erfolgreiche Prüfung pro Tag gespeichert. Gemeinsame Regeln behandeln erkannte Feiertage wie den Titel „Feiertag“.",
+            "en": "Optional; downloaded only when needed, successful checks cached daily. Shared rules treat detected holidays as title “Feiertag”."
+          }
+        },
+        "wwHolidayTitles": {
+          "type": "text",
+          "label": {
+            "de": "Feiertagsnamen Baden-Württemberg (Semikolon-getrennt)",
+            "en": "Baden-Württemberg holiday titles (semicolon-separated)"
+          },
+          "default": "Neujahr;Neujahrstag;Heilige Drei Könige;Erscheinungsfest;Karfreitag;Ostermontag;Tag der Arbeit;1. Mai;Maifeiertag;Christi Himmelfahrt;Pfingstmontag;Fronleichnam;Tag der Deutschen Einheit;Allerheiligen;1. Weihnachtstag;2. Weihnachtstag;1. Weihnachtsfeiertag;2. Weihnachtsfeiertag;Erster Weihnachtstag;Zweiter Weihnachtstag;Erster Weihnachtsfeiertag;Zweiter Weihnachtsfeiertag;Weihnachten",
+          "sm": 12,
+          "newLine": true,
+          "help": {
+            "de": "Nur diese Namen werden als Feiertage erkannt.",
+            "en": "Only these names are treated as public holidays."
           }
         }
       }
@@ -231,7 +335,8 @@
             "de": "Beispiel: Kalender-ID Familie, Feld Titel, Vergleich enthält, Suchtext Urlaub, Betriebsart ABSENKBETRIEB. Regeln werden nach Priorität ausgewertet; die höchste Zahl gewinnt."
           },
           "newLine": true,
-          "sm": 12
+          "sm": 12,
+          "hidden": "data.unifiedEnabled === true"
         },
         "_modesHelp": {
           "type": "staticText",
@@ -240,7 +345,8 @@
             "de": "Verfügbare Stiebel-ISG-Betriebsarten: 0 NOTBETRIEB, 1 BEREITSCHAFT, 3 TAGBETRIEB, 4 ABSENKBETRIEB, 5 WARMWASSER, 11 AUTOMATIK, 14 HANDBETRIEB."
           },
           "newLine": true,
-          "sm": 12
+          "sm": 12,
+          "hidden": "data.unifiedEnabled === true"
         },
         "rules": {
           "type": "table",
@@ -454,7 +560,288 @@
                 "de": "Die höchste Priorität gewinnt, wenn mehrere Einträge passen."
               }
             }
+          ],
+          "hidden": "data.unifiedEnabled === true"
+        },
+        "_sharedIntro": {
+          "type": "staticText",
+          "text": {
+            "de": "Höchste passende Priorität gewinnt für beide Ausgänge. Ganztägige Auswertung in Europe/Berlin; Feiertag aus Familienkalender oder optionaler öffentlicher Feiertagsquelle.",
+            "en": "Highest matching priority wins for both outputs. Whole-day evaluation in Europe/Berlin; holidays from family calendar or optional public holiday feed."
+          },
+          "sm": 12,
+          "newLine": true,
+          "hidden": "data.unifiedEnabled !== true"
+        },
+        "unifiedRules": {
+          "type": "table",
+          "label": {
+            "de": "Gemeinsame Kalender-Regeln",
+            "en": "Shared calendar rules"
+          },
+          "hidden": "data.unifiedEnabled !== true",
+          "default": [
+            {
+              "enabled": true,
+              "pattern": "Urlaub abwesend",
+              "compare": "contains",
+              "mode": "1",
+              "profile": "off",
+              "priority": 300
+            },
+            {
+              "enabled": true,
+              "pattern": "Urlaub",
+              "compare": "contains",
+              "mode": "11",
+              "profile": "home",
+              "priority": 200
+            },
+            {
+              "enabled": true,
+              "pattern": "Feiertag",
+              "compare": "equals",
+              "mode": "11",
+              "profile": "home",
+              "priority": 100
+            }
+          ],
+          "sm": 12,
+          "newLine": true,
+          "clone": true,
+          "showSecondAddAt": 5,
+          "items": [
+            {
+              "attr": "enabled",
+              "type": "checkbox",
+              "title": {
+                "de": "Aktiv",
+                "en": "Active"
+              },
+              "width": "65px",
+              "default": true
+            },
+            {
+              "attr": "pattern",
+              "type": "text",
+              "title": {
+                "de": "Kalendertitel",
+                "en": "Calendar title"
+              },
+              "width": "210px",
+              "default": "Urlaub"
+            },
+            {
+              "attr": "compare",
+              "type": "select",
+              "title": {
+                "de": "Vergleich",
+                "en": "Comparison"
+              },
+              "width": "125px",
+              "default": "equals",
+              "options": [
+                {
+                  "label": {
+                    "de": "ist gleich",
+                    "en": "equals"
+                  },
+                  "value": "equals"
+                },
+                {
+                  "label": {
+                    "de": "enthält",
+                    "en": "contains"
+                  },
+                  "value": "contains"
+                }
+              ]
+            },
+            {
+              "attr": "mode",
+              "type": "select",
+              "title": {
+                "de": "Heizungsmodus",
+                "en": "Heating mode"
+              },
+              "width": "175px",
+              "default": "11",
+              "options": [
+                {
+                  "label": {
+                    "de": "Unverändert",
+                    "en": "Unchanged"
+                  },
+                  "value": "unchanged"
+                },
+                {
+                  "label": {
+                    "de": "0 - NOTBETRIEB",
+                    "en": "0 - NOTBETRIEB"
+                  },
+                  "value": "0"
+                },
+                {
+                  "label": {
+                    "de": "1 - BEREITSCHAFT",
+                    "en": "1 - BEREITSCHAFT"
+                  },
+                  "value": "1"
+                },
+                {
+                  "label": {
+                    "de": "3 - TAGBETRIEB",
+                    "en": "3 - TAGBETRIEB"
+                  },
+                  "value": "3"
+                },
+                {
+                  "label": {
+                    "de": "4 - ABSENKBETRIEB",
+                    "en": "4 - ABSENKBETRIEB"
+                  },
+                  "value": "4"
+                },
+                {
+                  "label": {
+                    "de": "5 - WARMWASSER",
+                    "en": "5 - WARMWASSER"
+                  },
+                  "value": "5"
+                },
+                {
+                  "label": {
+                    "de": "11 - AUTOMATIK",
+                    "en": "11 - AUTOMATIK"
+                  },
+                  "value": "11"
+                },
+                {
+                  "label": {
+                    "de": "14 - HANDBETRIEB",
+                    "en": "14 - HANDBETRIEB"
+                  },
+                  "value": "14"
+                }
+              ]
+            },
+            {
+              "attr": "profile",
+              "type": "select",
+              "title": {
+                "de": "Warmwasserprofil",
+                "en": "Hot-water profile"
+              },
+              "width": "175px",
+              "default": "home",
+              "options": [
+                {
+                  "label": {
+                    "de": "Standard (Sommer/Winter)",
+                    "en": "Standard (summer/winter)"
+                  },
+                  "value": "standard"
+                },
+                {
+                  "label": {
+                    "de": "Zu Hause / Feiertag",
+                    "en": "At home / holiday"
+                  },
+                  "value": "home"
+                },
+                {
+                  "label": {
+                    "de": "Keine Komfortzeiten",
+                    "en": "No comfort times"
+                  },
+                  "value": "off"
+                }
+              ]
+            },
+            {
+              "attr": "priority",
+              "type": "number",
+              "title": {
+                "de": "Priorität",
+                "en": "Priority"
+              },
+              "width": "95px",
+              "default": 100
+            }
           ]
+        },
+        "unifiedDefaultMode": {
+          "type": "select",
+          "label": {
+            "de": "Heizungsmodus ohne passende Regel",
+            "en": "Heating mode when no rule matches"
+          },
+          "default": "11",
+          "options": [
+            {
+              "label": {
+                "de": "Unverändert",
+                "en": "Unchanged"
+              },
+              "value": "unchanged"
+            },
+            {
+              "label": {
+                "de": "0 - NOTBETRIEB",
+                "en": "0 - NOTBETRIEB"
+              },
+              "value": "0"
+            },
+            {
+              "label": {
+                "de": "1 - BEREITSCHAFT",
+                "en": "1 - BEREITSCHAFT"
+              },
+              "value": "1"
+            },
+            {
+              "label": {
+                "de": "3 - TAGBETRIEB",
+                "en": "3 - TAGBETRIEB"
+              },
+              "value": "3"
+            },
+            {
+              "label": {
+                "de": "4 - ABSENKBETRIEB",
+                "en": "4 - ABSENKBETRIEB"
+              },
+              "value": "4"
+            },
+            {
+              "label": {
+                "de": "5 - WARMWASSER",
+                "en": "5 - WARMWASSER"
+              },
+              "value": "5"
+            },
+            {
+              "label": {
+                "de": "11 - AUTOMATIK",
+                "en": "11 - AUTOMATIK"
+              },
+              "value": "11"
+            },
+            {
+              "label": {
+                "de": "14 - HANDBETRIEB",
+                "en": "14 - HANDBETRIEB"
+              },
+              "value": "14"
+            }
+          ],
+          "sm": 6,
+          "newLine": true,
+          "hidden": "data.unifiedEnabled !== true",
+          "help": {
+            "de": "Standard-Warmwasserprofil richtet sich nach Sommer/Winter.",
+            "en": "Standard hot-water profile follows summer/winter."
+          }
         }
       }
     },
@@ -468,8 +855,8 @@
         "_wwInfo": {
           "type": "staticText",
           "text": {
-            "de": "Die optionale Warmwassersteuerung verändert das Wochenprogramm direkt im ISG. Die bisherigen Betriebsart-Regeln bleiben unabhängig. Zuerst im Testmodus prüfen.",
-            "en": "Optional hot-water control changes the weekly program directly in the ISG. Existing heating mode rules remain independent. Check dry-run first."
+            "de": "Die Warmwasserfunktion verändert das Wochenprogramm direkt im ISG. Kalender im Reiter Kalender, Zeitprofile hier. Zuerst testen.",
+            "en": "Hot-water control changes the ISG weekly program directly. Configure calendars in Calendar and profiles here. Test first."
           },
           "sm": 12
         },
@@ -493,39 +880,8 @@
           "sm": 6,
           "newLine": false,
           "help": {
-            "de": "Schreibt erst, wenn auch der allgemeine Testmodus deaktiviert ist.",
-            "en": "Writes only when the general dry-run is disabled too."
-          }
-        },
-        "wwFamilyIcsUrl": {
-          "type": "password",
-          "label": {
-            "de": "Familienkalender – iCal-URL (bevorzugt)",
-            "en": "Family calendar – iCal URL (preferred)"
-          },
-          "default": "",
-          "newLine": true,
-          "sm": 12,
-          "help": {
-            "de": "Google-Kalender-iCal-Adresse einfügen (basic.ics). Wenn gesetzt, wird der Datenpunkt unten nicht benötigt. Die URL wird geschützt gespeichert.",
-            "en": "Paste the Google Calendar iCal address (basic.ics). If set, the state below is not needed. URL is stored securely."
-          }
-        },
-        "wwCalendarState": {
-          "type": "objectId",
-          "label": {
-            "de": "Alternativ: Familienkalender – heutige Termine (calendar.0)",
-            "en": "Alternative: family calendar – today’s events (calendar.0)"
-          },
-          "default": "",
-          "sm": 12,
-          "newLine": true,
-          "types": [
-            "state"
-          ],
-          "help": {
-            "de": "Den heutigen JSON-Events-State wählen; häufig calendar.0.<Kalender>.1.events.",
-            "en": "Select today’s JSON events state; often calendar.0.<calendar>.1.events."
+            "de": "Schreibt erst bei deaktiviertem allgemeinem Testmodus. Im gemeinsamen Modus schützt dieser Schalter auch die Heizungs-Betriebsart.",
+            "en": "Writes only when general dry-run is off. In shared mode this switch also protects heating mode."
           }
         },
         "wwIsgAddress": {
@@ -566,7 +922,8 @@
           },
           "default": "Urlaub",
           "sm": 6,
-          "newLine": true
+          "newLine": true,
+          "hidden": "data.unifiedEnabled === true"
         },
         "wwAbsentTitle": {
           "type": "text",
@@ -576,51 +933,14 @@
           },
           "default": "Urlaub abwesend",
           "sm": 6,
-          "newLine": false
-        },
-        "wwHolidayEnabled": {
-          "type": "checkbox",
-          "label": {
-            "de": "Gesetzliche Feiertage erkennen",
-            "en": "Detect public holidays"
-          },
-          "default": true,
-          "sm": 12,
-          "newLine": true
-        },
-        "wwHolidayUrl": {
-          "type": "text",
-          "label": {
-            "de": "Öffentliche Feiertags-iCal-URL",
-            "en": "Public holiday iCal URL"
-          },
-          "default": "https://calendar.google.com/calendar/ical/de.german%23holiday%40group.v.calendar.google.com/public/basic.ics",
-          "sm": 12,
-          "newLine": true,
-          "help": {
-            "de": "Wird höchstens einmal täglich bei Bedarf geladen.",
-            "en": "Downloaded at most once per day as needed."
-          }
-        },
-        "wwHolidayTitles": {
-          "type": "text",
-          "label": {
-            "de": "Feiertagsnamen Baden-Württemberg (Semikolon-getrennt)",
-            "en": "Baden-Württemberg holiday titles (semicolon-separated)"
-          },
-          "default": "Neujahr;Neujahrstag;Heilige Drei Könige;Erscheinungsfest;Karfreitag;Ostermontag;Tag der Arbeit;1. Mai;Maifeiertag;Christi Himmelfahrt;Pfingstmontag;Fronleichnam;Tag der Deutschen Einheit;Allerheiligen;1. Weihnachtstag;2. Weihnachtstag;1. Weihnachtsfeiertag;2. Weihnachtsfeiertag;Erster Weihnachtstag;Zweiter Weihnachtstag;Erster Weihnachtsfeiertag;Zweiter Weihnachtsfeiertag;Weihnachten",
-          "sm": 12,
-          "newLine": true,
-          "help": {
-            "de": "Nur diese Namen werden als Feiertage erkannt.",
-            "en": "Only these names are treated as public holidays."
-          }
+          "newLine": false,
+          "hidden": "data.unifiedEnabled === true"
         },
         "_profiles": {
           "type": "staticText",
           "text": {
-            "de": "Zeitfenster im 15-Minuten-Raster, maximal drei je Tag. Format: 05:30-07:30, 16:00-22:00. Das Standardprogramm gilt, bis eine weitere Profilvariante ergänzt wird.",
-            "en": "Up to three daily time ranges, on 15-minute boundaries. Format: 05:30-07:30, 16:00-22:00. The standard program applies until another profile is added."
+            "de": "Winter-Standard und Sonderprofil: 15-Minuten-Raster, maximal drei Zeitfenster pro Tag. Format 05:30-07:30, 16:00-22:00.",
+            "en": "Winter baseline and special profile: 15-minute grid, up to three windows per day. Format 05:30-07:30, 16:00-22:00."
           },
           "newLine": true,
           "sm": 12
@@ -628,8 +948,8 @@
         "wwWeekdays": {
           "type": "text",
           "label": {
-            "de": "Standard Montag – Donnerstag",
-            "en": "Standard Monday – Thursday"
+            "de": "Winter Montag – Donnerstag",
+            "en": "Winter Monday – Thursday"
           },
           "default": "05:30-07:30, 16:00-22:00",
           "sm": 6,
@@ -638,8 +958,8 @@
         "wwFriday": {
           "type": "text",
           "label": {
-            "de": "Standard Freitag",
-            "en": "Standard Friday"
+            "de": "Winter Freitag",
+            "en": "Winter Friday"
           },
           "default": "05:30-07:30, 13:00-22:00",
           "sm": 6,
@@ -648,8 +968,8 @@
         "wwWeekend": {
           "type": "text",
           "label": {
-            "de": "Standard Samstag – Sonntag",
-            "en": "Standard Saturday – Sunday"
+            "de": "Winter Samstag – Sonntag",
+            "en": "Winter Saturday – Sunday"
           },
           "default": "07:00-22:00",
           "sm": 6,
@@ -664,6 +984,119 @@
           "default": "07:00-22:00",
           "sm": 6,
           "newLine": false
+        },
+        "wwSummerEnabled": {
+          "type": "checkbox",
+          "label": {
+            "de": "Automatisches Sommerprofil aktivieren",
+            "en": "Enable automatic summer profile"
+          },
+          "default": false,
+          "sm": 6,
+          "newLine": true,
+          "help": {
+            "de": "Nur Warmwasser; Heizungsmodus bleibt gemäß Regeln.",
+            "en": "Hot water only; heating mode follows rules."
+          }
+        },
+        "wwTemperatureState": {
+          "type": "objectId",
+          "label": {
+            "de": "Außentemperatur-Datenpunkt (°C)",
+            "en": "Outdoor temperature state (°C)"
+          },
+          "default": "javascript.0.Wetterstation.Aussentemperatur",
+          "types": [
+            "state"
+          ],
+          "sm": 12,
+          "newLine": true,
+          "hidden": "data.wwSummerEnabled !== true"
+        },
+        "wwSummerOn": {
+          "type": "number",
+          "label": {
+            "de": "Sommer ab (°C)",
+            "en": "Enter summer at (°C)"
+          },
+          "default": 20,
+          "min": -20,
+          "max": 50,
+          "sm": 4,
+          "newLine": true,
+          "hidden": "data.wwSummerEnabled !== true",
+          "validator": "data.wwSummerOn > data.wwSummerOff",
+          "validatorErrorText": {
+            "de": "Sommergrenze muss höher als Wintergrenze sein.",
+            "en": "Summer threshold must exceed winter threshold."
+          },
+          "validatorNoSaveOnError": true
+        },
+        "wwSummerOff": {
+          "type": "number",
+          "label": {
+            "de": "Winter unter (°C)",
+            "en": "Return to winter below (°C)"
+          },
+          "default": 18,
+          "min": -30,
+          "max": 49,
+          "sm": 4,
+          "hidden": "data.wwSummerEnabled !== true"
+        },
+        "wwTemperatureMaxAge": {
+          "type": "number",
+          "label": {
+            "de": "Max. Sensoralter (Minuten)",
+            "en": "Maximum sensor age (minutes)"
+          },
+          "default": 120,
+          "min": 15,
+          "max": 1440,
+          "sm": 4,
+          "hidden": "data.wwSummerEnabled !== true"
+        },
+        "_summerInfo": {
+          "type": "staticText",
+          "text": {
+            "de": "Zwischen beiden Grenzen oder bei ungültigen/veralteten Sensorwerten bleibt der zuletzt gültige Saisonmodus bestehen. Urlaub zu Hause/Feiertag und Abwesenheit haben gemäß Standardregeln Vorrang.",
+            "en": "Between thresholds, or on missing/stale readings, the last valid season is retained. Home vacation/holiday and absence take priority under default rules."
+          },
+          "sm": 12,
+          "newLine": true,
+          "hidden": "data.wwSummerEnabled !== true"
+        },
+        "wwSummerWeekdays": {
+          "type": "text",
+          "label": {
+            "de": "Sommer Montag – Donnerstag",
+            "en": "Summer Monday – Thursday"
+          },
+          "default": "16:00-22:00",
+          "sm": 6,
+          "newLine": true,
+          "hidden": "data.wwSummerEnabled !== true"
+        },
+        "wwSummerFriday": {
+          "type": "text",
+          "label": {
+            "de": "Sommer Freitag",
+            "en": "Summer Friday"
+          },
+          "default": "16:00-22:00",
+          "sm": 6,
+          "hidden": "data.wwSummerEnabled !== true"
+        },
+        "wwSummerWeekend": {
+          "type": "text",
+          "label": {
+            "de": "Sommer Samstag – Sonntag",
+            "en": "Summer Saturday – Sunday"
+          },
+          "default": "16:00-22:00",
+          "sm": 6,
+          "newLine": true,
+          "hidden": "data.wwSummerEnabled !== true"
         }
       }
     },
@@ -708,8 +1141,8 @@
         "_helpStatus": {
           "type": "staticText",
           "text": {
-            "de": "Warmwasser: Urlaub abwesend hat Vorrang und nutzt das Standardprogramm. Urlaub zu Hause oder Feiertag: Sonderprofil nur für heute. Bei jedem erfolgreichen Tageswechsel wird der vorherige Wochentag wieder auf Standard gesetzt. Status und Fehler unter heizungsmodi.0.warmwater.* prüfen.",
-            "en": "Hot water: absence takes priority and uses the standard program. Vacation at home or a holiday overrides today only. The previous weekday returns to standard on the next successful daily evaluation. Inspect heizungsmodi.0.warmwater.* for status and errors."
+            "de": "Gemeinsame Regeln: Urlaub abwesend hat standardmäßig Vorrang (Bereitschaft, keine Warmwasser-Komfortzeiten). Urlaub/Feiertag: Sonderprofil heute. Sommer/Winter: Temperaturautomatik. Status unter heizungsmodi.0.warmwater.* und result.*.",
+            "en": "Shared rules: absence takes priority by default (standby, no hot-water comfort slots). Vacation/holiday: special profile today. Summer/winter: temperature automation. Status under heizungsmodi.0.warmwater.* and result.*."
           },
           "newLine": true,
           "sm": 12

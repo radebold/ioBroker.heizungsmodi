@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0
+
+- Optional shared daily calendar rules for heating mode and hot-water profiles; absence priority, optional holiday source and explicit default heating mode.
+- Configurable outdoor temperature hysteresis and persistent season selection, with separate editable summer windows and invalid/stale sensor handling.
+- New shared dry-run protects both outputs; existing separate configuration remains available. Calendar inputs consolidated in Calendar; German documentation and status states expanded.
+
 ## 0.7.2
 
 - Add German documentation with daily rollover, absence priority, setup, status meanings and troubleshooting.

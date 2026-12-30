@@ -4,18 +4,77 @@
 
 Der Adapter automatisiert die Betriebsart einer Heizung anhand von Kalenderterminen und kann zusätzlich das Warmwasser-Wochenprogramm einer Stiebel Eltron LWZ 403 SOL mit ISG steuern.
 
+## Neu in Version 0.8.0: gemeinsame Steuerung und Sommerprofil
+
+Die neue Betriebsart ist **optional**. Ein Update allein aktiviert sie nicht und verändert keine bisherigen Regeln oder Zugangsdaten.
+
+### Einrichtung und Umstieg
+
+1. Im Reiter **Allgemein** die gemeinsame Kalendersteuerung aktivieren. Den neuen **Gemeinsamer Testmodus** eingeschaltet lassen. Der bisherige allgemeine Dry-Run und der Warmwasser-Testmodus bleiben ebenfalls verfügbar.
+2. Unter **Kalender** den vorhandenen Familienkalender prüfen. Die bisherige geschützte Warmwasser-iCal-URL und der alternative Datenpunkt wurden dorthin verschoben; der gespeicherte Wert bleibt erhalten. Die gemeinsame Steuerung verwendet genau diese Quelle, nicht die alte separate Betriebsart-iCal-URL. Die optionalen Feiertagseinstellungen stehen ebenfalls unter Kalender.
+3. Unter **Regeln** die gemeinsame Tabelle prüfen. Die alten Betriebsart-Regeln bleiben gespeichert und sind bei deaktivierter gemeinsamer Steuerung wieder sichtbar.
+4. Unter **Warmwasser** die ISG-Zugangsdaten, das Standard-Winterprofil und das Sonderprofil prüfen; Warmwassersteuerung aktivieren, wenn sie genutzt werden soll.
+5. Optional die automatische Sommersteuerung aktivieren, den Außentemperatur-Datenpunkt sowie die beiden Schaltschwellen und Sommerzeiten einstellen.
+6. Speichern und prüfen. Erst nach einem erfolgreichen Test alle relevanten Testmodi deaktivieren: allgemeiner Dry-Run, gemeinsamer Dry-Run und (bei aktivem Warmwasser) Warmwasser-Dry-Run. Jeder dieser Schalter schützt im gemeinsamen Modus beide Ausgänge.
+
+### Gemeinsame Kalender-Regeln
+
+Alle Einträge, die den heutigen Kalendertag in Europe/Berlin überlappen, werden einmal aus dem Familienkalender gelesen. Die höchste passende Priorität bestimmt **beide** Aktionen. Die Standardregeln sind editierbar; Groß-/Kleinschreibung wird ignoriert.
+
+| Priorität | Kalender-Titel | Vergleich | Heizungsmodus | Warmwasserprofil |
+|---:|---|---|---|---|
+| 300 | Urlaub abwesend | enthält | 1 – BEREITSCHAFT | Keine Komfortzeiten |
+| 200 | Urlaub | enthält | 11 – AUTOMATIK | Zu Hause/Feiertag |
+| 100 | Feiertag | ist gleich | 11 – AUTOMATIK | Zu Hause/Feiertag |
+| Standard | Kein Treffer | – | 11 – AUTOMATIK (einstellbar) | Sommer/Winter |
+
+Bei Bedarf kann der Titelvergleich auf „ist gleich“ geändert werden. Abwesenheit muss eine höhere Priorität als Urlaub und Feiertage haben. Das optionale öffentliche Feiertags-iCal wird bei Bedarf geprüft; ein erkannter Feiertag zählt als zusätzlicher Titel „Feiertag“. Ein entsprechender Titel im Familienkalender funktioniert auch ohne öffentliche Feiertagsquelle.
+
+Die alte Vorlauf-/Ende-Verschiebung gilt nur für die getrennte Betriebsart-Steuerung. Die gemeinsamen Regeln gelten jeweils für den gesamten überlappenden Kalendertag. Der Standardmodus kann auch „Unverändert“ sein; dann erfolgt keine automatische Rückkehr aus Bereitschaft. Der voreingestellte Modus AUTOMATIK stellt nach Abwesenheit die Betriebsart wieder her.
+
+**Abwesenheit:** Nur für den aktuellen Tag werden alle drei Komfort-Zeitfenster als ungenutzt (`128;128`) gesetzt und der gewählte Heizungsmodus geschrieben. Das leere Tagesprogramm wurde per simuliertem ISG getestet, noch nicht an einer realen LWZ. Es ist keine vollständige Abschaltung des Geräts oder Garantie, dass keine Warmwasserbereitung stattfindet (z. B. Eco-Sollwert oder Gerätefunktionen). Bereitschaft betrifft auch die Raumheizung. Vor dem Livebetrieb im Testmodus prüfen und danach das Verhalten der Anlage kontrollieren. Außerhalb des Abwesenheitstags bleibt das Saison-Standardprogramm erhalten.
+
+Nach einer gültigen gemeinsamen Kalenderentscheidung werden Heizungsmodus und ISG-Programm separat ausgeführt; ein Gerätefehler bei einem Ausgang soll den anderen nicht blockieren. Fehler beim Ermitteln der gemeinsamen Entscheidung verhindern beide Schreibvorgänge. Bei Kalenderfehlern kann eine zuvor gesetzte Betriebsart bestehen bleiben; `result.lastError` und `warmwater.lastError` kontrollieren.
+
+### Temperaturgeführtes Sommerprofil (optional)
+
+| Einstellung | Voreinstellung |
+|---|---|
+| Automatisches Sommerprofil | Aus – bewusst aktivieren |
+| Außentemperatur-Datenpunkt | `javascript.0.Wetterstation.Aussentemperatur` (an eigene Installation anpassen) |
+| Wechsel zu Sommer | ab 20 °C |
+| Wechsel zu Winter | unter 18 °C |
+| Maximal zulässiges Alter des Sensorwerts | 120 Minuten |
+| Sommer Mo–Do, Fr, Sa–So | jeweils 16:00–22:00 |
+
+Beide Grenzwerte und alle drei Sommer-Zeitfenster sind frei einstellbar. Die Sommergrenze muss höher als die Wintergrenze sein. Bei Werten zwischen beiden Grenzen bleibt die zuletzt gewählte Saison erhalten (Hysterese), auch nach einem Adapter-Neustart. Bei fehlendem, nicht bestätigtem, ungültigem oder veraltetem Sensorwert bleibt die zuletzt gespeicherte Saison erhalten; ohne bisherige Saison gilt Winter. Der letzte gültige Temperaturwert wird weiterhin angezeigt, deshalb zusätzlich den Temperaturstatus beachten. Bei deaktivierter Sommerautomatik gilt Winter.
+
+Die Saison bestimmt die Standardzeiten für **alle sieben Wochentage**. Eine gewinnende Regel „Zu Hause/Feiertag“ oder „Keine Komfortzeiten“ überschreibt nur den heutigen Tag, also auch im Sommer. Beim nächsten erfolgreichen Tageswechsel wird der vorherige Wochentag mit den aktuellen Standardzeiten wiederhergestellt. Die Sommerautomatik ändert keine Heizungs-Betriebsart.
+
+Kontrolle unter `heizungsmodi.0.warmwater.*`:
+- `season`: summer oder winter.
+- `outdoorTemperature`: zuletzt gültige Außentemperatur in °C, als Text.
+- `temperatureStatus`: valid, disabled oder unavailable mit beibehaltener Saison.
+- `seasonLastChange`: Zeitpunkt der letzten Änderung der berechneten Saison (ISO UTC).
+- `profile`: standard, home oder off.
+- `status`, `reason`, `desiredProgram`, `currentProgram`, `lastError`: berechnetes und tatsächlich verifiziertes Programm.
+
+Diese Statuswerte werden auch im Testmodus berechnet, aber die Anlage wird nicht umgestellt. Die folgenden Abschnitte beschreiben zusätzlich die ältere getrennte Steuerung und die allgemeinen Prüf- und Zeitprofile.
+
 ## 1. Was passiert bei jedem Start?
 
 Der Adapter läuft im ioBroker-Zeitplanmodus (`schedule`). Der Standard-Zeitplan lautet `*/15 * * * *` (alle 15 Minuten, einschließlich 00:00 Uhr). Der tatsächlich eingestellte Instanz-Zeitplan und ein laufender ioBroker-Host bestimmen den nächsten Start. Die Instanz beendet sich nach der Prüfung und läuft nicht dauerhaft im Hintergrund.
+
+Bei deaktivierter gemeinsamer Steuerung gilt der bisherige Ablauf:
 
 1. Zuerst werden die vorhandenen Kalenderregeln für die Heizungs-Betriebsart ausgewertet und bei Bedarf der konfigurierte Ziel-Datenpunkt geschrieben.
 2. Ist die Warmwassersteuerung aktiviert, werden anschließend der Familienkalender und gegebenenfalls der Feiertagskalender ausgewertet.
 3. Das gewünschte Warmwasser-Wochenprogramm wird berechnet, mit dem ISG verglichen und nur bei einer Abweichung im Livebetrieb geschrieben.
 4. Die Instanz beendet sich bis zum nächsten geplanten Start. `info.connection = false` zwischen den Läufen ist daher normal.
 
-Die beiden Funktionen sind unabhängig: Ein Warmwasser-Kalendereintrag allein setzt keine Heizungs-Betriebsart; umgekehrt ersetzt ein Betriebsartwechsel nicht das Warmwasser-Wochenprogramm.
+In der getrennten Steuerung sind die beiden Funktionen unabhängig: Ein Warmwasser-Kalendereintrag allein setzt keine Heizungs-Betriebsart; umgekehrt ersetzt ein Betriebsartwechsel nicht das Warmwasser-Wochenprogramm.
 
-## 2. Betriebsart: Einrichtung und Regeln
+## 2. Getrennte Betriebsart-Steuerung: Einrichtung und Regeln
 
 Im Reiter **Allgemein**:
 
@@ -55,7 +114,7 @@ Unter **Warmwasser** (ab Version 0.7.0) ist die Funktion standardmäßig ausgesc
 
 1. Warmwassersteuerung aktivieren.
 2. Warmwasser-Testmodus und allgemeinen Dry-Run eingeschaltet lassen.
-3. Familienkalender: bevorzugt die iCal-Adresse direkt im Feld **Familienkalender – iCal-URL** eintragen (ab Version 0.7.1). Diese hat Vorrang vor dem alternativen `calendar.0`-Datenpunkt. Die URL wird geschützt gespeichert; eine private Kalenderadresse gehört nicht in Logs, Screenshots oder GitHub.
+3. Im Reiter **Kalender**: bevorzugt die iCal-Adresse direkt im Feld **Familienkalender – iCal-URL** eintragen (ab Version 0.7.1). Diese hat Vorrang vor dem alternativen `calendar.0`-Datenpunkt. Die URL wird geschützt gespeichert; eine private Kalenderadresse gehört nicht in Logs, Screenshots oder GitHub.
 4. Alternativ einen State mit den heutigen JSON-Terminen auswählen (oft `calendar.0.<Kalender>.1.events`, bitte das Datum des States prüfen). Der State muss bestätigte, gültige Daten für den heutigen Tag enthalten.
 5. ISG-Basisadresse (z. B. `http://192.168.x.x`), Benutzer und Passwort eintragen. Das Passwort wird verschlüsselt gespeichert.
 6. Urlaubs-/Abwesenheitsbegriffe, Feiertagsabfrage und Zeitprofile kontrollieren.
@@ -63,7 +122,7 @@ Unter **Warmwasser** (ab Version 0.7.0) ist die Funktion standardmäßig ausgesc
 
 Der Adapter ist auf das ISG-Warmwasserprogramm der LWZ 403 SOL ausgelegt. Andere Modelle/ISG-Seitenformate sind nicht verifiziert. Die Kommunikation erfolgt direkt mit dem ISG: Warmwasserprogramm `/?s=3,1`, Speicherung über `/save.php`. Ein vorhandener stiebel-isg-Adapter ist dafür nicht erforderlich.
 
-## 4. Warmwasser: Entscheidungslogik
+## 4. Warmwasser: Entscheidungslogik in der getrennten Steuerung
 
 Die Warmwasserfunktion berücksichtigt den aktuellen Kalendertag in der Zeitzone Europe/Berlin. Sowohl ganztägige als auch zeitlich begrenzte Familienkalendereinträge, die diesen Tag überlappen, werden berücksichtigt. Bei einem ganztägigen iCal-Termin ist DTEND exklusiv: Für Urlaub einschließlich 8. Januar muss der Termin den 8. Januar abdecken (DTEND = 9. Januar).
 
@@ -78,7 +137,7 @@ Die Priorität gilt von oben nach unten:
 
 Die Titel werden ohne Beachtung der Groß-/Kleinschreibung verglichen. Die Suchbegriffe lassen sich konfigurieren.
 
-**Wichtig bei „Urlaub abwesend“:** Das Standardprogramm bleibt aktiv bzw. wird wiederhergestellt, auch wenn am selben Tag „Urlaub“ eingetragen ist oder ein Feiertag vorliegt. Es gibt derzeit kein individuelles Abwesenheitsprofil und keine automatische Abschaltung des Warmwassers. Die Betriebsart kann unabhängig über eine separate, höher priorisierte Regel angepasst werden.
+**Wichtig bei „Urlaub abwesend“ in der getrennten Steuerung:** Das Standardprogramm bleibt aktiv bzw. wird wiederhergestellt, auch wenn am selben Tag „Urlaub“ eingetragen ist oder ein Feiertag vorliegt. Nur die gemeinsame Steuerung bietet das Profil ohne Komfortzeiten. Auch dieses ist keine vollständige Abschaltung des Warmwassers. Die Betriebsart kann unabhängig über eine separate, höher priorisierte Regel angepasst werden.
 
 Feiertage: Der Adapter lädt bei Bedarf den konfigurierten öffentlichen HTTPS-iCal-Feed. Standardmäßig ist eine Namensliste für Baden-Württemberg eingestellt; andere Feiertage/Gedenktage werden nur bei passender Konfiguration berücksichtigt. Das Ergebnis wird für den Tag gespeichert, sofern URL und Namensliste unverändert sind. Bei erkanntem Urlaub oder Abwesenheit wird keine Feiertagsabfrage benötigt. Die Liste ist keine automatische Rechtsprüfung.
 
@@ -93,11 +152,11 @@ Feiertage: Der Adapter lädt bei Bedarf den konfigurierten öffentlichen HTTPS-i
 
 Alle vier Profile sind editierbar, im Format `05:30-07:30, 16:00-22:00`. Pro Tag sind ein bis drei sortierte, nicht überlappende Zeitfenster im 15-Minuten-Raster erlaubt. Direkt angrenzende Zeitfenster müssen zusammengefasst werden.
 
-**Das sind Komfort-Zeitfenster und keine Garantie, dass der Speicher innerhalb der gesamten Zeit eine bestimmte Temperatur erreicht.** Die ISG-Solltemperaturen, Betriebsart und das Heizgerät entscheiden über die eigentliche Warmwasserbereitung. Außerhalb der Komfortzeiten gelten die Einstellungen der Heizungsanlage. Der Adapter verändert keine Temperaturen, keine Hygieneprogramme und kein Heizungs-Zeitprogramm. Sommer-/Wetterprofile sind noch nicht implementiert.
+**Das sind Komfort-Zeitfenster und keine Garantie, dass der Speicher innerhalb der gesamten Zeit eine bestimmte Temperatur erreicht.** Die ISG-Solltemperaturen, Betriebsart und das Heizgerät entscheiden über die eigentliche Warmwasserbereitung. Außerhalb der Komfortzeiten gelten die Einstellungen der Heizungsanlage. Der Adapter verändert keine Temperaturen, keine Hygieneprogramme und kein Heizungs-Zeitprogramm. Ab 0.8.0 sind alternative Sommerzeiten mit optionaler Temperaturautomatik verfügbar (siehe oben).
 
 ### Beispiel: Mehrtägiger Urlaub über den Jahreswechsel
 
-Angenommen, „Urlaub“ ist vom 30.12.2026 bis einschließlich 08.01.2027 eingetragen:
+Angenommen, „Urlaub“ ist vom 30.12.2026 bis einschließlich 08.01.2027 eingetragen und es gilt das Winterprofil:
 
 | Prüfung (Europe/Berlin) | Ergebnis |
 |---|---|
@@ -109,7 +168,7 @@ Angenommen, „Urlaub“ ist vom 30.12.2026 bis einschließlich 08.01.2027 einge
 | Sa, 09.01., nach Ende des Termins | Alle Tage wieder im Standardprofil (Freitag wieder 05:30–07:30 und 13:00–22:00) |
 | Mo, 11.01. | Normaler Werktagsbetrieb |
 
-Das komplette Wochenprogramm wird immer aus den konfigurierten Standardwerten neu aufgebaut. Nur der heutige Wochentag wird bei Urlaub zu Hause oder Feiertag überschrieben. Zukünftige Urlaubstage werden nicht vorab eingetragen. Beim nächsten erfolgreichen Tageswechsel wird der vorherige Wochentag auf Standard gesetzt. Manuelle Abweichungen werden im Livebetrieb überschrieben.
+Das komplette Wochenprogramm wird immer aus den konfigurierten Saison-Standardwerten neu aufgebaut. Nur der heutige Wochentag wird bei Urlaub zu Hause oder Feiertag (und bei gemeinsamer Steuerung auch Abwesenheit) überschrieben. Zukünftige Urlaubstage werden nicht vorab eingetragen. Beim nächsten erfolgreichen Tageswechsel wird der vorherige Wochentag auf Standard gesetzt. Manuelle Abweichungen werden im Livebetrieb überschrieben.
 
 ## 6. Warmwasser: Wie wird geschrieben?
 
@@ -121,7 +180,7 @@ Das komplette Wochenprogramm wird immer aus den konfigurierten Standardwerten ne
 6. Nur bei Abweichung und deaktivierten Testmodi wird das komplette Wochenprogramm gespeichert. Der Adapter prüft die Antwort der ISG und liest das Ergebnis erneut aus.
 7. Bei erfolgreichem Rücklesen wird der Status `updated and verified` gesetzt.
 
-Wenn der Familienkalender nicht geladen oder nicht ausgewertet werden kann, wird nicht auf alte Daten oder eine andere Quelle ausgewichen. Ein Fehler bei einer erforderlichen Feiertagsabfrage, ungültige Zeiten oder ein nicht erkanntes ISG-Format verhindern ebenfalls Änderungen. Ein Fehler **nach** dem Speichern kann bedeuten, dass das Programm bereits verändert wurde: Dann den tatsächlichen Stand im ISG manuell überprüfen.
+Wenn der Familienkalender nicht geladen oder nicht ausgewertet werden kann, wird nicht auf alte Daten oder eine andere Quelle ausgewichen. Ein Fehler bei einer erforderlichen Feiertagsabfrage oder ungültige Zeiten verhindern Änderungen. Ein nicht erkanntes ISG-Format verhindert das Schreiben des Warmwasserprogramms; bei gemeinsamer Steuerung kann die unabhängige Heizungsmodus-Aktion bereits erfolgt sein. Ein Fehler **nach** dem Speichern kann bedeuten, dass das Programm bereits verändert wurde: Dann den tatsächlichen Stand im ISG manuell überprüfen.
 
 ## 7. Warmwasser: Kontrolle und Fehlerdiagnose
 

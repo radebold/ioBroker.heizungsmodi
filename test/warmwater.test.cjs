@@ -144,13 +144,20 @@ test('adapter dry-run, calendar validation, persistent backup and idempotent wri
         constructor(options) {
             this.config=options.config;
             this.states=new Map();
-            this.log={info(){},error(){}};
+            this.log={info(){},error(){},warn(){},debug(){}};
+            this.mode=11;this.modeWrites=0;this.temperature=21;this.temperatureAge=0;
         }
         on(){}
         async setObjectNotExistsAsync(){}
         async setStateChangedAsync(id,state){this.states.set(id,state);}
         async getStateAsync(id){return this.states.get(id);}
+        async getForeignObjectAsync(id){
+            return id==='test.heating.mode'?{type:'state',common:{type:'number'}}:null;
+        }
+        async setForeignStateAsync(id,state){assert.equal(id,'test.heating.mode');this.mode=state.val;this.modeWrites++;}
         async getForeignStateAsync(id){
+            if(id==='test.heating.mode')return {val:this.mode,ack:true,ts:Date.now()};
+            if(id==='test.temperature')return {val:this.temperature,ack:true,q:0,ts:Date.now()-this.temperatureAge};
             if(id.endsWith('.date')) return {ack:true,q:0,val:this.badDate?'2000-01-01':dayKey(new Date())};
             return {ack:true,q:0,val:'[{"summary":"Urlaub"}]',ts:Date.now()};
         }
@@ -197,7 +204,7 @@ test('adapter dry-run, calendar validation, persistent backup and idempotent wri
     t.after(()=>{global.fetch=originalFetch;});
     const date=dayKey(new Date());
     const next=new Date(date+'T12:00:00Z');next.setUTCDate(next.getUTCDate()+1);
-    const familyFeed=ics([{date:date.replace(/-/g,''),end:dayKey(next).replace(/-/g,''),title:'Urlaub'}]);
+    let familyFeed=ics([{date:date.replace(/-/g,''),end:dayKey(next).replace(/-/g,''),title:'Urlaub'}]);
     let failFamily=true;
     global.fetch=async(url,options)=>{
         if(String(url)===config.wwFamilyIcsUrl) return failFamily?new Response('forbidden',{status:403}):new Response(familyFeed,{status:200});
@@ -214,4 +221,111 @@ test('adapter dry-run, calendar validation, persistent backup and idempotent wri
     await adapter.evaluateWarmwater();
     assert.equal(writes,1);
     assert.equal(adapter.states.get('warmwater.status').val,'already set');
+
+    // Shared rules reuse the same family feed, and the new dry-run protects BOTH outputs.
+    Object.assign(config,{unifiedEnabled:true,unifiedDryRun:true,targetState:'test.heating.mode',
+        wwSummerEnabled:true,wwTemperatureState:'test.temperature',wwSummerOn:20,wwSummerOff:18});
+    familyFeed=ics([{date:date.replace(/-/g,''),end:dayKey(next).replace(/-/g,''),title:'Urlaub abwesend'},
+        {date:date.replace(/-/g,''),end:dayKey(next).replace(/-/g,''),title:'Urlaub'},
+        {date:date.replace(/-/g,''),end:dayKey(next).replace(/-/g,''),title:'Feiertag'}]);
+    await adapter.evaluateWarmwater(true);
+    assert.equal(writes,1);
+    assert.equal(adapter.modeWrites,0);
+    assert.equal(adapter.states.get('result.activeRule').val,'Urlaub abwesend');
+    assert.equal(adapter.states.get('result.currentMode').val,'1');
+    assert.equal(adapter.states.get('warmwater.profile').val,'off');
+    assert.equal(adapter.states.get('warmwater.season').val,'summer');
+    const dayIndex=(new Date(date+'T12:00Z').getUTCDay()+6)%7;
+    const planned=JSON.parse(adapter.states.get('warmwater.desiredProgram').val);
+    assert.deepEqual(valuesFor(planned,dayIndex),['128;128','128;128','128;128']);
+    config.unifiedDryRun=false;
+    config.wwDryRun=true;
+    await adapter.evaluateWarmwater(true);
+    assert.equal(adapter.modeWrites,0);
+    assert.equal(writes,1);
+    config.wwDryRun=false;
+    await adapter.evaluateWarmwater(true);
+    assert.equal(adapter.mode,1);
+    assert.equal(adapter.modeWrites,1);
+    assert.equal(writes,2);
+    assert.equal(adapter.states.get('warmwater.status').val,'updated and verified');
+    await adapter.evaluateWarmwater(true);
+    assert.equal(adapter.modeWrites,1);
+    assert.equal(writes,2);
+    // Calendar download failures leave both outputs unchanged.
+    failFamily=true;
+    await adapter.evaluateWarmwater(true);
+    assert.equal(adapter.modeWrites,1);
+    assert.equal(writes,2);
+    assert.equal(adapter.states.get('warmwater.status').val,'error');
+    failFamily=false;
+    familyFeed=ics([]);
+    adapter.temperature=19;
+    await adapter.evaluateWarmwater(true);
+    assert.equal(adapter.mode,11);
+    assert.equal(adapter.states.get('warmwater.season').val,'summer');
+    assert.equal(adapter.states.get('warmwater.profile').val,'standard');
+    assert.equal(writes,3);
+    assert.equal(adapter.modeWrites,2);
+    adapter.temperature=10;
+    adapter.temperatureAge=121*60000;
+    await adapter.evaluateWarmwater(true);
+    assert.equal(adapter.states.get('warmwater.season').val,'summer');
+    assert.match(adapter.states.get('warmwater.temperatureStatus').val,/unavailable/);
+    assert.equal(writes,3);
+    adapter.temperatureAge=0;
+    await adapter.evaluateWarmwater(true);
+    assert.equal(adapter.states.get('warmwater.season').val,'winter');
+    assert.equal(writes,4);
+    assert.equal(adapter.states.get('warmwater.originalProgram').val,original);
+});
+
+test('shared rule priority, literal holiday and optional automatic public holiday',()=>{
+    const {normalizeUnifiedRules,findUnifiedRule,holidayCanChangeRule}=require('../build/rules.js');
+    const rules=normalizeUnifiedRules(undefined);
+    assert.equal(findUnifiedRule(['Urlaub','Urlaub abwesend','Feiertag'],true,rules).rule.mode,'1');
+    assert.equal(findUnifiedRule(['Urlaub abwesend'],true,rules).rule.profile,'off');
+    assert.equal(findUnifiedRule(['Urlaub abwesend – Familie','Urlaub Karin'],true,rules).rule.profile,'off');
+    assert.equal(findUnifiedRule(['Urlaub'],true,rules).rule.profile,'home');
+    assert.equal(findUnifiedRule(['Feiertag'],false,rules).rule.mode,'11');
+    assert.equal(findUnifiedRule([],true,rules).rule.pattern,'Feiertag');
+    assert.equal(findUnifiedRule([],false,rules),undefined);
+    assert.equal(holidayCanChangeRule(['Urlaub abwesend'],rules),false);
+    assert.equal(holidayCanChangeRule([],rules),true);
+    assert.throws(()=>normalizeUnifiedRules([{pattern:'Test',compare:'equals',mode:'1000',profile:'off',priority:10}]));
+});
+
+test('outdoor temperature hysteresis and stale/unavailable sensor fallback',()=>{
+    const {chooseSeason,validTemperature}=require('../build/rules.js');
+    const now=Date.now();
+    const st=val=>({val,ack:true,q:0,ts:now-60000});
+    assert.equal(chooseSeason('winter',20,20,18),'summer');
+    assert.equal(chooseSeason('summer',19,20,18),'summer');
+    assert.equal(chooseSeason('winter',19,20,18),'winter');
+    assert.equal(chooseSeason('summer',18,20,18),'summer');
+    assert.equal(chooseSeason('summer',17.9,20,18),'winter');
+    assert.equal(chooseSeason('summer',undefined,20,18),'summer');
+    assert.equal(chooseSeason('winter',undefined,20,18),'winter');
+    assert.throws(()=>chooseSeason('summer',20,18,20));
+    assert.equal(validTemperature(st(21),now,120),21);
+    assert.equal(validTemperature(st('19.5'),now,120),19.5);
+    for(const state of [null,st(null),st(''),st('abc'),st(false),{...st(21),q:1},{...st(21),ack:false},{...st(21),ts:now-121*60000},{...st(21),ts:now+120000}]){
+        assert.equal(validTemperature(state,now,120),undefined);
+    }
+});
+
+test('summer baseline and higher-priority exceptions incl. empty absence slots and rollover',()=>{
+    const {buildProfileProgram}=require('../build/warmwater.js');
+    const summer={...cfg,weekdays:'16:00-22:00',friday:'16:00-22:00',weekend:'16:00-22:00'};
+    const standard=buildProfileProgram(wed,'standard',summer);
+    for(let i=0;i<7;i++) assert.deepEqual(valuesFor(standard,i),['64;88','128;128','128;128']);
+    const home=buildProfileProgram(wed,'home',summer);
+    assert.deepEqual(valuesFor(home,2),['28;88','128;128','128;128']);
+    const off=buildProfileProgram(wed,'off',summer);
+    assert.deepEqual(valuesFor(off,2),['128;128','128;128','128;128']);
+    assert.deepEqual(parseIsgProgram(fixture(off)),off);
+    const next=buildProfileProgram(thu,'off',summer);
+    assert.deepEqual(valuesFor(next,2),valuesFor(standard,2));
+    assert.deepEqual(valuesFor(next,3),['128;128','128;128','128;128']);
+    assert.deepEqual(buildProfileProgram(fri,'standard',summer),standard);
 });
