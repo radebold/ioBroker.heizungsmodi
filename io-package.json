@@ -1,8 +1,12 @@
 {
   "common": {
     "name": "heizungsmodi",
-    "version": "0.6.5",
+    "version": "0.7.0",
     "news": {
+      "0.7.0": {
+        "en": "Optional Stiebel ISG hot-water program based on vacation, public holidays and configurable weekly times; dry-run, backup and read-back verification.",
+        "de": "Optionales Stiebel-ISG-Warmwasserprogramm für Urlaub, Feiertage und konfigurierbare Wochenzeiten; Testmodus, Sicherung und Rückleseprüfung."
+      },
       "0.6.5": {
         "en": "Switch adapter to scheduled mode to reduce RAM usage between calendar checks.",
         "de": "Adapter auf Zeitplan-Modus umgestellt, damit zwischen Kalenderprüfungen kein dauerhaftes RAM belegt wird."
@@ -101,18 +105,29 @@
     "defaultMode": "AUTOMATIK",
     "preStartMinutes": 60,
     "postEndMinutes": 0,
-    "rules": [
-
-    ],
+    "rules": [],
     "calendarId": "Familie",
     "calendarIcsUrl": "",
     "calendarSourceType": "ical",
     "calendarName": "",
-    "calendarStateId": ""
+    "calendarStateId": "",
+    "wwEnabled": false,
+    "wwDryRun": true,
+    "wwCalendarState": "",
+    "wwIsgAddress": "",
+    "wwIsgUser": "admin",
+    "wwIsgPassword": "",
+    "wwHolidayEnabled": true,
+    "wwHolidayUrl": "https://calendar.google.com/calendar/ical/de.german%23holiday%40group.v.calendar.google.com/public/basic.ics",
+    "wwHolidayTitles": "Neujahr;Neujahrstag;Heilige Drei Könige;Erscheinungsfest;Karfreitag;Ostermontag;Tag der Arbeit;1. Mai;Maifeiertag;Christi Himmelfahrt;Pfingstmontag;Fronleichnam;Tag der Deutschen Einheit;Allerheiligen;1. Weihnachtstag;2. Weihnachtstag;1. Weihnachtsfeiertag;2. Weihnachtsfeiertag;Erster Weihnachtstag;Zweiter Weihnachtstag;Erster Weihnachtsfeiertag;Zweiter Weihnachtsfeiertag;Weihnachten",
+    "wwVacationTitle": "Urlaub",
+    "wwAbsentTitle": "Urlaub abwesend",
+    "wwWeekdays": "05:30-07:30, 16:00-22:00",
+    "wwFriday": "05:30-07:30, 13:00-22:00",
+    "wwWeekend": "07:00-22:00",
+    "wwAtHome": "07:00-22:00"
   },
-  "objects": [
-
-  ],
+  "objects": [],
   "instanceObjects": [
     {
       "_id": "info.connection",
@@ -125,8 +140,7 @@
         "write": false,
         "def": false
       },
-      "native": {
-      }
+      "native": {}
     },
     {
       "_id": "control.forceEvaluation",
@@ -139,8 +153,7 @@
         "write": true,
         "def": false
       },
-      "native": {
-      }
+      "native": {}
     },
     {
       "_id": "result.currentMode",
@@ -153,8 +166,7 @@
         "write": false,
         "def": ""
       },
-      "native": {
-      }
+      "native": {}
     },
     {
       "_id": "result.activeRule",
@@ -167,8 +179,7 @@
         "write": false,
         "def": ""
       },
-      "native": {
-      }
+      "native": {}
     },
     {
       "_id": "result.matchedEvent",
@@ -181,8 +192,7 @@
         "write": false,
         "def": ""
       },
-      "native": {
-      }
+      "native": {}
     },
     {
       "_id": "result.lastEvaluation",
@@ -195,8 +205,7 @@
         "write": false,
         "def": 0
       },
-      "native": {
-      }
+      "native": {}
     },
     {
       "_id": "result.lastWrite",
@@ -209,8 +218,7 @@
         "write": false,
         "def": ""
       },
-      "native": {
-      }
+      "native": {}
     },
     {
       "_id": "result.dryRun",
@@ -223,8 +231,7 @@
         "write": false,
         "def": true
       },
-      "native": {
-      }
+      "native": {}
     },
     {
       "_id": "result.lastError",
@@ -237,8 +244,117 @@
         "write": false,
         "def": ""
       },
-      "native": {
-      }
+      "native": {}
+    },
+    {
+      "_id": "warmwater.status",
+      "type": "state",
+      "common": {
+        "role": "text",
+        "name": "Hot-water program status",
+        "type": "string",
+        "read": true,
+        "write": false,
+        "def": ""
+      },
+      "native": {}
+    },
+    {
+      "_id": "warmwater.reason",
+      "type": "state",
+      "common": {
+        "role": "text",
+        "name": "Reason for current program",
+        "type": "string",
+        "read": true,
+        "write": false,
+        "def": ""
+      },
+      "native": {}
+    },
+    {
+      "_id": "warmwater.currentProgram",
+      "type": "state",
+      "common": {
+        "role": "text",
+        "name": "Last read ISG program (JSON)",
+        "type": "string",
+        "read": true,
+        "write": false,
+        "def": ""
+      },
+      "native": {}
+    },
+    {
+      "_id": "warmwater.desiredProgram",
+      "type": "state",
+      "common": {
+        "role": "text",
+        "name": "Desired ISG program (JSON)",
+        "type": "string",
+        "read": true,
+        "write": false,
+        "def": ""
+      },
+      "native": {}
+    },
+    {
+      "_id": "warmwater.originalProgram",
+      "type": "state",
+      "common": {
+        "role": "text",
+        "name": "Original ISG program before first write (JSON)",
+        "type": "string",
+        "read": true,
+        "write": false,
+        "def": ""
+      },
+      "native": {}
+    },
+    {
+      "_id": "warmwater.lastError",
+      "type": "state",
+      "common": {
+        "role": "text",
+        "name": "Last hot-water program error",
+        "type": "string",
+        "read": true,
+        "write": false,
+        "def": ""
+      },
+      "native": {}
+    },
+    {
+      "_id": "warmwater.holidayCache",
+      "type": "state",
+      "common": {
+        "role": "text",
+        "name": "Daily holiday detection cache",
+        "type": "string",
+        "read": true,
+        "write": false,
+        "def": ""
+      },
+      "native": {}
+    },
+    {
+      "_id": "warmwater.lastEvaluation",
+      "type": "state",
+      "common": {
+        "role": "text",
+        "name": "Last evaluation (local date/time)",
+        "type": "string",
+        "read": true,
+        "write": false,
+        "def": ""
+      },
+      "native": {}
     }
+  ],
+  "encryptedNative": [
+    "wwIsgPassword"
+  ],
+  "protectedNative": [
+    "wwIsgPassword"
   ]
 }

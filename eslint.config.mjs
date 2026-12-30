@@ -2,6 +2,7 @@ import eslint from '@eslint/js';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
+    { ignores: ['build/**'] },
     eslint.configs.recommended,
     ...tseslint.configs.recommended,
     {
@@ -15,5 +16,17 @@ export default tseslint.config(
             '@typescript-eslint/no-require-imports': 'off',
             '@typescript-eslint/no-explicit-any': 'warn'
         }
+    },
+    {
+        files: ['test/**/*.{js,cjs}'],
+        languageOptions: {
+            globals: {
+                require: 'readonly',
+                module: 'readonly',
+                __dirname: 'readonly',
+                URLSearchParams: 'readonly',
+            },
+        },
+        rules: { '@typescript-eslint/no-require-imports': 'off' },
     }
 );

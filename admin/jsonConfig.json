@@ -457,6 +457,201 @@
           ]
         }
       }
+    },
+    "warmwater": {
+      "type": "panel",
+      "label": {
+        "de": "Warmwasser",
+        "en": "Hot water"
+      },
+      "items": {
+        "_wwInfo": {
+          "type": "staticText",
+          "text": {
+            "de": "Die optionale Warmwassersteuerung verändert das Wochenprogramm direkt im ISG. Die bisherigen Betriebsart-Regeln bleiben unabhängig. Zuerst im Testmodus prüfen.",
+            "en": "Optional hot-water control changes the weekly program directly in the ISG. Existing heating mode rules remain independent. Check dry-run first."
+          },
+          "sm": 12
+        },
+        "wwEnabled": {
+          "type": "checkbox",
+          "label": {
+            "de": "Warmwassersteuerung aktivieren",
+            "en": "Enable hot-water control"
+          },
+          "default": false,
+          "sm": 6,
+          "newLine": true
+        },
+        "wwDryRun": {
+          "type": "checkbox",
+          "label": {
+            "de": "Warmwasser-Testmodus (nur lesen)",
+            "en": "Hot-water dry-run (read only)"
+          },
+          "default": true,
+          "sm": 6,
+          "newLine": false,
+          "help": {
+            "de": "Schreibt erst, wenn auch der allgemeine Testmodus deaktiviert ist.",
+            "en": "Writes only when the general dry-run is disabled too."
+          }
+        },
+        "wwCalendarState": {
+          "type": "objectId",
+          "label": {
+            "de": "Familienkalender – heutige Termine (calendar.0)",
+            "en": "Family calendar – today’s events (calendar.0)"
+          },
+          "default": "",
+          "sm": 12,
+          "newLine": true,
+          "types": [
+            "state"
+          ],
+          "help": {
+            "de": "Den heutigen JSON-Events-State wählen; häufig calendar.0.<Kalender>.1.events.",
+            "en": "Select today’s JSON events state; often calendar.0.<calendar>.1.events."
+          }
+        },
+        "wwIsgAddress": {
+          "type": "text",
+          "label": {
+            "de": "ISG-Adresse (z. B. http://192.168.x.x)",
+            "en": "ISG address (e.g. http://192.168.x.x)"
+          },
+          "default": "",
+          "sm": 12,
+          "newLine": true
+        },
+        "wwIsgUser": {
+          "type": "text",
+          "label": {
+            "de": "ISG Benutzername",
+            "en": "ISG username"
+          },
+          "default": "admin",
+          "sm": 6,
+          "newLine": true
+        },
+        "wwIsgPassword": {
+          "type": "password",
+          "label": {
+            "de": "ISG Passwort",
+            "en": "ISG password"
+          },
+          "default": "",
+          "sm": 6,
+          "newLine": false
+        },
+        "wwVacationTitle": {
+          "type": "text",
+          "label": {
+            "de": "Urlaub zu Hause (Titel enthält)",
+            "en": "Vacation at home (title contains)"
+          },
+          "default": "Urlaub",
+          "sm": 6,
+          "newLine": true
+        },
+        "wwAbsentTitle": {
+          "type": "text",
+          "label": {
+            "de": "Abwesenheit (hat Vorrang)",
+            "en": "Absence (takes priority)"
+          },
+          "default": "Urlaub abwesend",
+          "sm": 6,
+          "newLine": false
+        },
+        "wwHolidayEnabled": {
+          "type": "checkbox",
+          "label": {
+            "de": "Gesetzliche Feiertage erkennen",
+            "en": "Detect public holidays"
+          },
+          "default": true,
+          "sm": 12,
+          "newLine": true
+        },
+        "wwHolidayUrl": {
+          "type": "text",
+          "label": {
+            "de": "Öffentliche Feiertags-iCal-URL",
+            "en": "Public holiday iCal URL"
+          },
+          "default": "https://calendar.google.com/calendar/ical/de.german%23holiday%40group.v.calendar.google.com/public/basic.ics",
+          "sm": 12,
+          "newLine": true,
+          "help": {
+            "de": "Wird höchstens einmal täglich bei Bedarf geladen.",
+            "en": "Downloaded at most once per day as needed."
+          }
+        },
+        "wwHolidayTitles": {
+          "type": "text",
+          "label": {
+            "de": "Feiertagsnamen Baden-Württemberg (Semikolon-getrennt)",
+            "en": "Baden-Württemberg holiday titles (semicolon-separated)"
+          },
+          "default": "Neujahr;Neujahrstag;Heilige Drei Könige;Erscheinungsfest;Karfreitag;Ostermontag;Tag der Arbeit;1. Mai;Maifeiertag;Christi Himmelfahrt;Pfingstmontag;Fronleichnam;Tag der Deutschen Einheit;Allerheiligen;1. Weihnachtstag;2. Weihnachtstag;1. Weihnachtsfeiertag;2. Weihnachtsfeiertag;Erster Weihnachtstag;Zweiter Weihnachtstag;Erster Weihnachtsfeiertag;Zweiter Weihnachtsfeiertag;Weihnachten",
+          "sm": 12,
+          "newLine": true,
+          "help": {
+            "de": "Nur diese Namen werden als Feiertage erkannt.",
+            "en": "Only these names are treated as public holidays."
+          }
+        },
+        "_profiles": {
+          "type": "staticText",
+          "text": {
+            "de": "Zeitfenster im 15-Minuten-Raster, maximal drei je Tag. Format: 05:30-07:30, 16:00-22:00. Das Standardprogramm gilt, bis eine weitere Profilvariante ergänzt wird.",
+            "en": "Up to three daily time ranges, on 15-minute boundaries. Format: 05:30-07:30, 16:00-22:00. The standard program applies until another profile is added."
+          },
+          "newLine": true,
+          "sm": 12
+        },
+        "wwWeekdays": {
+          "type": "text",
+          "label": {
+            "de": "Standard Montag – Donnerstag",
+            "en": "Standard Monday – Thursday"
+          },
+          "default": "05:30-07:30, 16:00-22:00",
+          "sm": 6,
+          "newLine": true
+        },
+        "wwFriday": {
+          "type": "text",
+          "label": {
+            "de": "Standard Freitag",
+            "en": "Standard Friday"
+          },
+          "default": "05:30-07:30, 13:00-22:00",
+          "sm": 6,
+          "newLine": false
+        },
+        "wwWeekend": {
+          "type": "text",
+          "label": {
+            "de": "Standard Samstag – Sonntag",
+            "en": "Standard Saturday – Sunday"
+          },
+          "default": "07:00-22:00",
+          "sm": 6,
+          "newLine": true
+        },
+        "wwAtHome": {
+          "type": "text",
+          "label": {
+            "de": "Urlaub zu Hause / Feiertag",
+            "en": "Vacation at home / public holiday"
+          },
+          "default": "07:00-22:00",
+          "sm": 6,
+          "newLine": false
+        }
+      }
     }
   }
 }

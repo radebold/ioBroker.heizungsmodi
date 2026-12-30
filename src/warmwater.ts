@@ -1,0 +1,221 @@
+import { sync } from 'node-ical';
+
+export interface ProgramValue {
+    name: string;
+    value: string;
+}
+export interface WarmwaterConfig {
+    weekdays: string;
+    friday: string;
+    weekend: string;
+    atHome: string;
+    vacationTitle: string;
+    absentTitle: string;
+    holidayTitles: string;
+}
+export const DEFAULT_HOLIDAY_URL = 'https://calendar.google.com/calendar/ical/de.german%23holiday%40group.v.calendar.google.com/public/basic.ics';
+export const DEFAULT_HOLIDAYS = 'Neujahr;Neujahrstag;Heilige Drei Könige;Erscheinungsfest;Karfreitag;Ostermontag;Tag der Arbeit;1. Mai;Maifeiertag;Christi Himmelfahrt;Pfingstmontag;Fronleichnam;Tag der Deutschen Einheit;Allerheiligen;1. Weihnachtstag;2. Weihnachtstag;1. Weihnachtsfeiertag;2. Weihnachtsfeiertag;Erster Weihnachtstag;Zweiter Weihnachtstag;Erster Weihnachtsfeiertag;Zweiter Weihnachtsfeiertag;Weihnachten';
+export const DEFAULT_PROGRAM: WarmwaterConfig = {
+    weekdays: '05:30-07:30, 16:00-22:00',
+    friday: '05:30-07:30, 13:00-22:00',
+    weekend: '07:00-22:00',
+    atHome: '07:00-22:00',
+    vacationTitle: 'Urlaub',
+    absentTitle: 'Urlaub abwesend',
+    holidayTitles: DEFAULT_HOLIDAYS,
+};
+
+const berlin = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' });
+export function dayKey(date: Date): string {
+    if (!Number.isFinite(date.getTime())) throw new Error('Invalid date');
+    const parts = Object.fromEntries(berlin.formatToParts(date).map(p=>[p.type,p.value]));
+    return parts.year + '-' + parts.month + '-' + parts.day;
+}
+
+export function dateStateKey(value: unknown): string | undefined {
+    if (typeof value === 'string') {
+        const dmy = /^(\d{1,2})\.(\d{1,2})\.(\d{4})(?:\s|$)/.exec(value.trim());
+        if (dmy) return dmy[3] + '-' + dmy[2].padStart(2, '0') + '-' + dmy[1].padStart(2, '0');
+        const ymd = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+        if (ymd) return ymd[0];
+    }
+    const millis = typeof value === 'number' ? (value < 1e12 ? value * 1000 : value) : typeof value === 'string' ? Date.parse(value) : NaN;
+    return Number.isFinite(millis) ? dayKey(new Date(millis)) : undefined;
+}
+
+function norm(value: string): string {
+    return value.normalize('NFKC').trim().replace(/\s+/g,' ').toLocaleLowerCase('de-DE');
+}
+export function eventTitles(raw: unknown): string[] {
+    let events: unknown = raw;
+    if (typeof events === 'string') {
+        try { events = JSON.parse(events); } catch { throw new Error('Calendar events state is not valid JSON'); }
+    }
+    if (!Array.isArray(events)) throw new Error('Calendar events state must be a JSON array');
+    return events.map(event => {
+        if (typeof event !== 'object' || event === null) throw new Error('Invalid calendar event');
+        const e = event as Record<string, unknown>;
+        for (const key of ['summary', 'title', 'subject', 'name', 'event', 'text']) {
+            if (typeof e[key] === 'string' && (e[key] as string).trim()) return e[key] as string;
+        }
+        throw new Error('Calendar event has no recognized title field');
+    });
+}
+
+export type DayReason = 'normal' | 'vacation-home' | 'vacation-away' | 'holiday';
+export function classifyDay(titles: string[], holiday: boolean, config: WarmwaterConfig): DayReason {
+    const away = norm(config.absentTitle), vacation = norm(config.vacationTitle);
+    if (!away || !vacation) throw new Error('Vacation and absence terms must not be empty');
+    const entries = titles.map(norm);
+    if (entries.some(title=>title.includes(away))) return 'vacation-away';
+    if (entries.some(title=>title.includes(vacation))) return 'vacation-home';
+    return holiday ? 'holiday' : 'normal';
+}
+
+export function parseWindows(text: string): string[] {
+    const slots = text.trim().split(',').map(s=>s.trim());
+    if (!text.trim() || slots.length > 3) throw new Error('Configure one to three time ranges per day');
+    let previousEnd = 0;
+    const values: string[] = [];
+    function step(h: string, m: string): number {
+        const hour = Number(h), minute = Number(m);
+        if (hour < 0 || hour > 24 || minute < 0 || minute >= 60 || minute % 15 !== 0 || (hour === 24 && minute !== 0)) throw new Error('Times must be on 15-minute boundaries');
+        return hour * 4 + minute / 15;
+    }
+    for (const slot of slots) {
+        const m = /^(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})$/.exec(slot);
+        if (!m) throw new Error('Time range format: HH:MM-HH:MM');
+        const start = step(m[1],m[2]), end = step(m[3],m[4]);
+        if (start >= end || start < previousEnd) throw new Error('Time ranges must be ordered and must not overlap');
+        if (values.length && start === previousEnd) throw new Error('Combine directly adjacent time ranges');
+        values.push(start + ';' + end);
+        previousEnd = end;
+    }
+    while(values.length < 3) values.push('128;128');
+    return values;
+}
+
+/** All seven days are reset to the configured standard profile. Only today's
+ * weekday is overridden; tomorrow's evaluation automatically restores it. */
+export function buildProgram(date: Date, reason: DayReason, cfg: WarmwaterConfig): ProgramValue[] {
+    const standard = [parseWindows(cfg.weekdays),parseWindows(cfg.friday),parseWindows(cfg.weekend)];
+    const home = parseWindows(cfg.atHome);
+    const weekday = (new Date(dayKey(date) + 'T12:00:00Z').getUTCDay()+6)%7;
+    const output: ProgramValue[] = [];
+    for(let d=0; d<7; d++) {
+        const normal = standard[d<4?0:d===4?1:2];
+        const values = d===weekday && (reason==='holiday' || reason==='vacation-home') ? home : normal;
+        for(let slot=0;slot<3;slot++) output.push({name:'val'+(298+d*3+slot),value:values[slot]});
+    }
+    return output;
+}
+
+/** Parse the slider initialization data, not the hidden inputs (all 0;0 in source). */
+export function parseIsgProgram(html: string): ProgramValue[] {
+    if (!/WARMWASSERPROGRAMM/i.test(html)) throw new Error('ISG did not return the hot-water program page (check address and credentials)');
+    const result: ProgramValue[] = [];
+    for (let d=0; d<7; d++) {
+        const first=298+d*3, slider=first+2;
+        const re = new RegExp('["\']#slider'+slider+'["\']\\s*\\)\\s*\\.slider\\s*\\(\\s*\\{','g');
+        const matches=[...html.matchAll(re)];
+        if (matches.length!==1 || matches[0].index===undefined) throw new Error('Unexpected ISG slider '+slider);
+        const end=html.indexOf('</script>',matches[0].index);
+        if(end<0) throw new Error('Invalid ISG script');
+        const block=html.slice(matches[0].index,end);
+        const values=block.match(/\bvalues\s*:\s*\[([^\]]*)\]/);
+        const buffer=block.match(/\bpuffer\s*:\s*\[([^\]]*)\]/);
+        const ids=block.match(/\bids\s*:\s*\[([^\]]*)\]/);
+        if(!values || !buffer || !ids || !/\bmin\s*:\s*0\b/.test(block) || !/\bmax\s*:\s*96\b/.test(block) || !/\bdefaultValue\s*:\s*128\b/.test(block)) throw new Error('Unknown ISG slider format '+slider);
+        const names=ids[1].match(/val\d+/g) ?? [];
+        if(names.join(',')!==['val'+first,'val'+(first+1),'val'+(first+2)].join(',')) throw new Error('Unexpected ISG field IDs');
+        const numbers=(s:string):number[]=>{
+            if(!s.trim()) return [];
+            if(!/^\s*\d+(?:\s*,\s*\d+)*\s*$/.test(s)) throw new Error('Invalid ISG time values');
+            return s.split(',').map(Number);
+        };
+        const items=numbers(values[1]);
+        if(items.length>6 || items.length%2 || JSON.stringify(items)!==JSON.stringify(numbers(buffer[1]))) throw new Error('Inconsistent ISG time values');
+        for(let i=0;i<items.length;i+=2) {
+            if(items[i]<0 || items[i+1]>96 || items[i]>=items[i+1] || (i>0 && items[i]<items[i-1])) throw new Error('Invalid ISG time range');
+        }
+        for(let slot=0;slot<3;slot++) result.push({name:names[slot],value:slot*2<items.length?items[slot*2]+';'+items[slot*2+1]:'128;128'});
+    }
+    return result;
+}
+
+export function sameProgram(a: ProgramValue[],b: ProgramValue[]): boolean {
+    return JSON.stringify(a)===JSON.stringify(b);
+}
+
+export class IsgProgramClient {
+    private readonly base: URL;
+    private cookie = '';
+    public constructor(address:string,private readonly user:string,private readonly password:string) {
+        this.base=new URL(address.includes('://')?address:'http://'+address);
+        if(!['http:','https:'].includes(this.base.protocol) || this.base.username || this.base.password || this.base.pathname!=='/' || this.base.search || this.base.hash) throw new Error('Configure the ISG base URL only');
+    }
+    private async post(path:string, data:Record<string,string>): Promise<string> {
+        const headers: Record<string,string> = {'Content-Type':'application/x-www-form-urlencoded',Accept:'*/*'};
+        if(this.cookie) headers.Cookie=this.cookie;
+        let response:Response;
+        try {
+            response=await fetch(new URL(path,this.base),{
+                method:'POST', headers, body:new URLSearchParams({user:this.user,pass:this.password,...data}),
+                redirect:'error', signal:AbortSignal.timeout(30000)
+            });
+        } catch { throw new Error('ISG request failed: '+path); }
+        if(!response.ok) throw new Error('ISG HTTP '+response.status+' at '+path);
+        const cookies=typeof response.headers.getSetCookie==='function'?response.headers.getSetCookie():[response.headers.get('set-cookie')??''];
+        const pairs=cookies.filter(Boolean).map(c=>c.split(';')[0]);
+        if(pairs.length) this.cookie=pairs.join('; ');
+        return response.text();
+    }
+    public async read():Promise<ProgramValue[]> {
+        return parseIsgProgram(await this.post('/?s=3,1',{}));
+    }
+    public async write(program:ProgramValue[]):Promise<void> {
+        const raw=await this.post('/save.php',{data:JSON.stringify(program)});
+        let response:unknown;
+        try { response=JSON.parse(raw); } catch { throw new Error('ISG save response was not JSON; verify manually'); }
+        if(!response || typeof response!=='object' || (response as Record<string,unknown>).success!==true) throw new Error('ISG did not confirm saving; verify manually');
+        await new Promise(resolve=>setTimeout(resolve,2000));
+        if(!sameProgram(await this.read(),program)) throw new Error('ISG read-back differs from requested program; verify manually');
+    }
+}
+
+/** Ignore observances and holidays from other German states. The allow-list
+ * is configurable because calendar providers may change event names. */
+export function holidayFromIcs(text:string, today:string, titles:string):boolean {
+    if(!/^BEGIN:VCALENDAR\s*$/m.test(text) || !/^END:VCALENDAR\s*$/m.test(text)) throw new Error('Holiday feed is not a valid VCALENDAR');
+    const allowed=new Set(titles.split(';').map(norm).filter(Boolean));
+    if(!allowed.size) throw new Error('Holiday title allow-list is empty');
+    const events=Object.values(sync.parseICS(text));
+    const validEvents=events.filter(e=>e.type==='VEVENT');
+    if(!validEvents.length) throw new Error('Holiday feed contains no events');
+    for(const entry of validEvents) {
+        if(entry.type!=='VEVENT' || entry.status==='CANCELLED' || !entry.start) continue;
+        const title=norm(String(entry.summary??'').replace(/\s*\([^)]*\)\s*$/,''));
+        if(!allowed.has(title)) continue;
+        const start=dayKey(entry.start);
+        const end=entry.end?dayKey(entry.end):start;
+        if(start===today || (start<today && end>today)) return true;
+        if(entry.rrule) {
+            const middle=new Date(today+'T12:00:00Z');
+            const occurrences=entry.rrule.between(new Date(middle.getTime()-86400000),new Date(middle.getTime()+86400000),true);
+            if(occurrences.some(d=>dayKey(d)===today)) return true;
+        }
+    }
+    return false;
+}
+
+export async function fetchHoliday(url:string,today:string,titles:string):Promise<boolean> {
+    const parsed=new URL(url);
+    if(parsed.protocol!=='https:' || parsed.username || parsed.password) throw new Error('Holiday URL must use HTTPS without credentials');
+    let response:Response;
+    try { response=await fetch(parsed,{signal:AbortSignal.timeout(15000),redirect:'error'}); }
+    catch { throw new Error('Holiday feed could not be downloaded'); }
+    if(!response.ok) throw new Error('Holiday feed HTTP '+response.status);
+    const text=await response.text();
+    if(text.length>4_000_000) throw new Error('Holiday feed is too large');
+    return holidayFromIcs(text,today,titles);
+}

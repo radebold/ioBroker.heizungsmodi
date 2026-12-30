@@ -139,3 +139,45 @@ The adapter writes the numeric value expected by the target state.
 ## RAM-sparender Zeitplanmodus
 
 Ab Version 0.6.5 läuft der Adapter im ioBroker-Modus `schedule`. Er bleibt nicht dauerhaft aktiv, sondern startet nach dem Instanz-Zeitplan, prüft den Kalender einmal, schreibt bei Bedarf die Betriebsart und beendet sich danach wieder. Den Rhythmus stellst du in der Instanzplanung ein.
+
+## Warmwasserprogramm (ab 0.7.0)
+
+Der neue Reiter **Warmwasser** ist standardmäßig deaktiviert und steuert das
+Wochenprogramm der LWZ 403 SOL/ISG über die Servicewelt, unabhängig von den
+bestehenden Betriebsart-Regeln. Die Unterstützung anderer ISG-Modelle ist
+nicht nachgewiesen.
+
+- Familienkalender: Datenpunkt für die heutigen Termine unter `calendar.0`
+  auswählen (JSON-Array; oft `calendar.0.<Kalender>.1.events`).
+- Urlaub: Titel enthält „Urlaub“. Ein aktiver Eintrag „Urlaub abwesend“
+  hat Vorrang, auch vor Feiertagen. Nur heutige Termine werden ausgewertet.
+- Feiertage: öffentliche iCal-URL und konfigurierbare Titel-Liste für
+  Baden-Württemberg. Die Liste ist keine automatische Rechtsprüfung.
+- ISG-Adresse, Benutzer und Passwort in der Instanzkonfiguration eingeben.
+  Das Passwort wird über ioBroker verschlüsselt und geschützt gespeichert.
+- Beide Testmodi zunächst aktiv lassen. Die Zustände unter `warmwater.*`
+  zeigen Grund, Soll- und Ist-Programm sowie Fehler an.
+
+| Standardprofil | Warmwasser-Komfortzeit |
+|---|---|
+| Mo–Do | 05:30–07:30, 16:00–22:00 |
+| Fr | 05:30–07:30, 13:00–22:00 |
+| Sa–So | 07:00–22:00 |
+| Urlaub zu Hause oder Feiertag | 07:00–22:00 |
+
+Alle Zeiten sind konfigurierbar; Sommer-/Wetterprofile sind noch nicht
+implementiert. Der Adapter berechnet bei jedem Zeitplanlauf das gesamte
+Wochenprogramm und überschreibt nur für den heutigen Wochentag die
+Standardzeiten bei Urlaub/Feiertag. Beim nächsten Tag gilt wieder der
+entsprechende Standard bzw. die neue Tagesregel. Manuelle Abweichungen
+vom konfigurierten Programm werden im Livebetrieb überschrieben.
+
+Der Adapter liest das Programm vor jedem Schreibvorgang, sichert das
+ursprüngliche Programm vor der ersten Änderung in
+`warmwater.originalProgram`, schreibt nur bei Abweichungen und prüft das
+Ergebnis durch erneutes Auslesen. Bei ungültigen Kalenderdaten, fehlender
+Feiertagsabfrage oder unbekanntem ISG-Seitenformat wird nicht geschrieben.
+Die beiden Testmodi müssen deaktiviert sein, damit ein Schreibvorgang erfolgt.
+Ein Fehler nach einem gesendeten Speichervorgang erfordert ggf. manuelle
+Kontrolle der ISG. Die Deaktivierung lässt das zuletzt geschriebene
+Wochenprogramm unverändert; ggf. manuell wiederherstellen.

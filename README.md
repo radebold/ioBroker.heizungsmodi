@@ -127,3 +127,23 @@ The adapter writes the numeric value expected by the target state.
 ## RAM-saving scheduled mode
 
 Since version 0.6.5 the adapter runs in ioBroker `schedule` mode. It does not stay alive permanently. It starts according to the instance schedule, evaluates the calendar once, writes the operating mode if required, and stops again. Configure the rhythm in the instance schedule.
+
+## Optional hot-water scheduling (0.7.0)
+
+The **Hot water** tab provides an independent, opt-in weekly ISG program for
+the LWZ 403 SOL. Select today's `calendar.0` family calendar event state,
+configure the ISG address and local credentials, and keep both dry-run
+switches enabled initially. A configurable public HTTPS iCal feed and
+holiday title allow-list identify Baden-Württemberg holidays. Vacation at
+home and holidays use 07:00–22:00 by default; absence takes precedence.
+The standard Mon–Thu, Friday and weekend windows are editable. Weather
+and summer profiles are deferred.
+
+Only the current weekday is overridden; subsequent runs restore the
+configured standard on the other weekdays. Manual schedule deviations
+are overwritten when live control is enabled. The adapter saves an original
+program backup before the first write, writes only if the read program differs,
+and verifies the result. Inspect the `warmwater.*` states; invalid or missing
+calendar/ISG data prevents writing. Disabling the feature leaves the last
+program in the ISG; restore it manually if necessary. Both dry-run switches
+must be off before any live write. See [German setup](README_DE.md) for details.
