@@ -163,13 +163,20 @@ Enable **Shared calendar rules** under General to opt in. Legacy separate rules 
 
 | Priority | Title match | Heating mode | Hot water |
 |---:|---|---|---|
-| 300 | contains Urlaub abwesend | 1 BEREITSCHAFT | No comfort slots today |
-| 200 | contains Urlaub | 11 AUTOMATIK | At-home profile today |
-| 100 | equals Feiertag | 11 AUTOMATIK | At-home profile today |
+| 300 | contains Urlaub abwesend | 1 BEREITSCHAFT | No comfort slots during absence |
+| 200 | contains Urlaub | 11 AUTOMATIK | At-home profile during event |
+| 100 | equals Feiertag | 11 AUTOMATIK | At-home profile during event |
 | Default | No match | Configurable, initially 11 | Seasonal baseline |
 
-The highest matching rule determines both outputs. A shared dry-run protects both; keep it on and inspect result.* and warmwater.*. General and hot-water dry-runs also protect shared writes. Legacy mode remains the default. Shared rules evaluate the entire current Berlin calendar day rather than the legacy heating-mode start/end offsets.
+The highest matching rule determines both outputs. A shared dry-run protects both; keep it on and inspect result.* and warmwater.*. General and hot-water dry-runs also protect shared writes. Legacy mode remains the default. Since 0.8.2, shared rules evaluate timed calendar events by their exact start/end in Europe/Berlin. All-day events retain their behavior; the legacy separate heating-mode offsets do not apply.
 
 The optional summer profile switches at 20 °C and returns to winter below 18 °C by default. Thresholds, temperature state, maximum sensor age (120 minutes) and Mo–Thu, Friday and weekend windows (all 16:00–22:00 initially) are configurable. The previous season persists across restarts and invalid/missing/stale temperature data. Without a persisted season winter is used. Home/holiday and absence exceptions override today's baseline. Season automation affects hot-water windows only. Inspect warmwater.season, outdoorTemperature, temperatureStatus, seasonLastChange and profile.
 
 An empty day's comfort windows are encoded as three unused slots. This is tested against a simulated ISG only, not a physical LWZ. It is not a guarantee of no water heating; appliance settings remain active. Standby also affects space heating. Verify dry-run and actual device behavior before relying on absence automation.
+
+
+## Timed calendar events and return preparation (0.8.2)
+
+Under Rules, **Return lead (minutes)** defaults to 120. For an explicit timed absence (a rule with the off profile), the adapter ends standby that many minutes before the event ends, switches to the configured default heating mode (normally 11 AUTOMATIK) and enables hot-water comfort during preparation, even outside the regular home windows. Then the configured home profile applies until the end of the arrival day. For example, an absence ending at noon triggers preparation from 10:00, followed by the home profile until 22:00 by default. A timed vacation at home from noon affects only its actual interval. All-day absence is unchanged and does not receive early preparation. A lead of zero starts the home profile at arrival; a lead longer than the event is clamped to event start, so standby may be skipped. Other matching rules keep their priorities.
+
+The heating mode is evaluated on each scheduled start (default every 15 minutes). The hot-water program for today incorporates known timed events in advance; other days remain on the seasonal baseline. Any ISG quarter-hour partially covered by absence stays off; home or preparation can extend to quarter-hour boundaries. If more than three comfort windows are required, the adapter reports an error and does not write the ISG program; heating mode is still evaluated. Return preparation can span midnight. Actual hot-water temperature on arrival is not guaranteed. Direct family iCal is recommended; a calendar.0 state must contain unambiguous event times for timed control; title-only entries remain whole-day. Today-only states may not include overnight return preparation. Inspect result.activeRule, warmwater.reason (including return-home) and warmwater.desiredProgram in dry-run.

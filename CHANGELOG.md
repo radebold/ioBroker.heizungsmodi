@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.2
+
+- Evaluate shared rules by precise timed calendar intervals; retain all-day and separate-mode behavior.
+- Add configurable return lead (120 minutes by default), pre-return hot-water preparation including overnight and arrival-day home profile.
+- Compile current-day ISG quarter-hour program, reject schedules needing more than three windows, add tests and update embedded help.
+
 ## 0.8.1
 
 - Show the full German and English documentation directly in the offline Admin Help tab; retain the external GitHub links.

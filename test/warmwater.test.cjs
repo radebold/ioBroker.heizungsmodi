@@ -329,3 +329,83 @@ test('summer baseline and higher-priority exceptions incl. empty absence slots a
     assert.deepEqual(valuesFor(next,3),['128;128','128;128','128;128']);
     assert.deepEqual(buildProfileProgram(fri,'standard',summer),standard);
 });
+
+test('timed shared rules: leave at noon, arrive at noon, home vacation and priority',()=>{
+    const {normalizeUnifiedRules}=require('../build/rules.js');
+    const {prepareTimeline,timelineDecision,timelineProgram}=require('../build/timeline.js');
+    const rules=normalizeUnifiedRules(undefined);
+    const dt=(s)=>Date.parse('2026-12-30T'+s+':00+01:00');
+    const event=(title,start,end)=>({title,start:dt(start),end:dt(end),allDay:false});
+    const day='2026-12-30';
+    let t=prepareTimeline([event('Urlaub','12:00','23:59')],day,rules,120);
+    assert.equal(timelineDecision(t,dt('11:59'),false,'11').profile,'standard');
+    assert.equal(timelineDecision(t,dt('12:00'),false,'11').profile,'home');
+    assert.deepEqual(valuesFor(timelineProgram(wed,t,false,'11',cfg),2),['22;30','48;88','128;128']);
+    // Departure at noon, returning the next day: standard morning, no afternoon comfort.
+    t=prepareTimeline([{title:'Urlaub abwesend',start:dt('12:00'),end:Date.parse('2027-01-02T12:00:00+01:00'),allDay:false}],day,rules,120);
+    assert.equal(timelineDecision(t,dt('11:59'),false,'11').mode,'11');
+    assert.equal(timelineDecision(t,dt('12:00'),false,'11').mode,'1');
+    assert.deepEqual(valuesFor(timelineProgram(wed,t,false,'11',cfg),2),['22;30','128;128','128;128']);
+    // Return at noon, two hours prep, home schedule as configured for remainder.
+    t=prepareTimeline([{title:'Urlaub abwesend',start:Date.parse('2026-12-28T12:00:00+01:00'),end:dt('12:00'),allDay:false}],day,rules,120);
+    assert.equal(timelineDecision(t,dt('09:59'),false,'11').mode,'1');
+    assert.equal(timelineDecision(t,dt('10:00'),false,'11').mode,'11');
+    assert.equal(timelineDecision(t,dt('10:00'),false,'11').reason,'return-home');
+    assert.equal(timelineDecision(t,dt('12:00'),false,'11').profile,'home');
+    assert.deepEqual(valuesFor(timelineProgram(wed,t,false,'11',cfg),2),['40;88','128;128','128;128']);
+    // A separate active absence wins, even while the first event is preparing a return.
+    t=prepareTimeline([event('Urlaub abwesend','00:00','12:00'),event('Urlaub abwesend','09:00','16:00'),event('Urlaub','00:00','23:59')],day,rules,120);
+    assert.equal(timelineDecision(t,dt('11:00'),true,'11').mode,'1');
+    assert.equal(timelineDecision(t,dt('14:00'),true,'11').mode,'11');
+});
+
+test('precise iCal intervals, all day exclusive dates and overnight preheat',()=>{
+    const {familyEventsFromIcs,berlinMidnight,shiftDay,familyEventsFromState}=require('../build/warmwater.js');
+    const {normalizeUnifiedRules}=require('../build/rules.js');
+    const {prepareTimeline,timelineDecision,timelineProgram,timelineHolidayCanChange}=require('../build/timeline.js');
+    const rules=normalizeUnifiedRules(undefined);
+    const day='2026-12-30';
+    const feed=['BEGIN:VCALENDAR','VERSION:2.0',
+        'BEGIN:VEVENT','UID:away','DTSTAMP:20261101T100000Z','DTSTART;TZID=Europe/Berlin:20261230T120000','DTEND;TZID=Europe/Berlin:20261231T003000','SUMMARY:Urlaub abwesend','END:VEVENT',
+        'BEGIN:VEVENT','UID:home','DTSTAMP:20261101T100000Z','DTSTART;VALUE=DATE:20261230','DTEND;VALUE=DATE:20261231','SUMMARY:Urlaub','END:VEVENT','END:VCALENDAR',''].join('\r\n');
+    const events=familyEventsFromIcs(feed,day,120,true);
+    const away=events.find(e=>e.title==='Urlaub abwesend');
+    assert.equal(away.start,Date.parse('2026-12-30T12:00:00+01:00'));
+    assert.equal(away.end,Date.parse('2026-12-31T00:30:00+01:00'));
+    let t=prepareTimeline(events,day,rules,120);
+    assert.equal(timelineDecision(t,Date.parse('2026-12-30T22:29:00+01:00'),false,'11').mode,'1');
+    assert.equal(timelineDecision(t,Date.parse('2026-12-30T22:30:00+01:00'),false,'11').mode,'11');
+    assert.deepEqual(valuesFor(timelineProgram(wed,t,false,'11',cfg),2),['28;48','90;96','128;128']);
+    t=prepareTimeline(familyEventsFromIcs(feed,'2026-12-31',120,true),'2026-12-31',rules,120);
+    assert.equal(timelineDecision(t,Date.parse('2026-12-31T00:15:00+01:00'),false,'11').preheat,true);
+    assert.deepEqual(valuesFor(timelineProgram(thu,t,false,'11',cfg),3),['0;2','28;88','128;128']);
+    const allDay=familyEventsFromIcs(ics([{title:'Urlaub abwesend',date:'20261230',end:'20261231'}]),day,120,true);
+    t=prepareTimeline(allDay,day,rules,120);
+    assert.equal(timelineHolidayCanChange(t),false);
+    assert.equal(timelineDecision(t,berlinMidnight('2026-12-31')-1000,true,'11').mode,'1');
+    assert.equal(t.returns.length,0);
+    assert.deepEqual(valuesFor(timelineProgram(wed,t,true,'11',cfg),2),['128;128','128;128','128;128']);
+    assert.equal(berlinMidnight(shiftDay('2027-03-28',1))-berlinMidnight('2027-03-28'),23*3600000);
+    assert.equal(berlinMidnight(shiftDay('2027-10-31',1))-berlinMidnight('2027-10-31'),25*3600000);
+    assert.equal(familyEventsFromState([{summary:'Urlaub'}],day)[0].allDay,true);
+    assert.equal(familyEventsFromState([{summary:'Urlaub',start:'2026-12-30T12:00:00+01:00',end:'2026-12-30T14:00:00+01:00'}],day)[0].start,away.start);
+    assert.throws(()=>familyEventsFromState([{summary:'Urlaub',start:'12:00'}],day));
+});
+
+test('rounding to ISG quarters, holiday on partial day, >3 windows and return lead validation',()=>{
+    const {normalizeUnifiedRules}=require('../build/rules.js');
+    const {prepareTimeline,timelineDecision,timelineProgram,timelineHolidayCanChange,returnLead}=require('../build/timeline.js');
+    const rules=normalizeUnifiedRules(undefined);
+    const event=(title,start,end)=>({title,start:Date.parse('2026-12-30T'+start+':00+01:00'),end:Date.parse('2026-12-30T'+end+':00+01:00'),allDay:false});
+    let t=prepareTimeline([event('Urlaub abwesend','12:07','13:07')],'2026-12-30',rules,0);
+    assert.equal(timelineHolidayCanChange(t),true);
+    assert.deepEqual(valuesFor(timelineProgram(wed,t,true,'11',cfg),2),['28;48','53;88','128;128']);
+    assert.equal(timelineDecision(t,Date.parse('2026-12-30T12:06:59+01:00'),true,'11').mode,'11');
+    assert.equal(timelineDecision(t,Date.parse('2026-12-30T12:07:00+01:00'),true,'11').mode,'1');
+    t=prepareTimeline([event('Urlaub abwesend','08:00','09:00'),event('Urlaub abwesend','10:00','11:00'),event('Urlaub abwesend','12:00','13:00')],'2026-12-30',rules,0);
+    assert.throws(()=>timelineProgram(wed,t,true,'11',cfg),/more than 3/);
+    assert.equal(returnLead(undefined),120);
+    assert.equal(returnLead(0),0);
+    assert.throws(()=>returnLead(1441));
+    assert.throws(()=>returnLead(-1));
+});

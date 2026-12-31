@@ -1,8 +1,12 @@
 {
   "common": {
     "name": "heizungsmodi",
-    "version": "0.8.1",
+    "version": "0.8.2",
     "news": {
+      "0.8.2": {
+        "de": "Uhrzeitgenaue gemeinsame Kalenderregeln mit einstellbarem Rückkehrvorlauf und Warmwasser-Vorbereitung. Ganztägige Termine bleiben unverändert.",
+        "en": "Timed shared calendar rules with configurable return lead and hot-water preparation. All-day events retain their behavior."
+      },
       "0.8.1": {
         "de": "Vollständige deutsch-/englischsprachige Dokumentation direkt im Hilfe-Reiter, offline verfügbar. Keine Änderung der Steuerungslogik.",
         "en": "Complete German/English documentation embedded in Help, available offline. No change to scheduling logic."
@@ -183,7 +187,8 @@
     "wwTemperatureMaxAge": 120,
     "wwSummerWeekdays": "16:00-22:00",
     "wwSummerFriday": "16:00-22:00",
-    "wwSummerWeekend": "16:00-22:00"
+    "wwSummerWeekend": "16:00-22:00",
+    "unifiedReturnLead": 120
   },
   "objects": [],
   "instanceObjects": [

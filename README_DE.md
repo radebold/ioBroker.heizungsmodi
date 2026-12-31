@@ -4,6 +4,26 @@
 
 Der Adapter automatisiert die Betriebsart einer Heizung anhand von Kalenderterminen und kann zusätzlich das Warmwasser-Wochenprogramm einer Stiebel Eltron LWZ 403 SOL mit ISG steuern.
 
+## Neu in Version 0.8.2: Kalendertermine mit Uhrzeit
+
+Die **gemeinsamen Regeln** berücksichtigen jetzt die genaue Start- und Endzeit von Terminen (Europe/Berlin). Unter **Regeln** steht der neue **Rückkehrvorlauf (Minuten)**, standardmäßig 120. Das bisherige Verhalten ganztägiger Termine und der getrennten Steuerung bleibt erhalten.
+
+Beispiele bei den Standardregeln und Rückkehrvorlauf 120 Minuten:
+
+| Eintrag im Familienkalender | Verhalten |
+|---|---|
+| Urlaub, 12:00–18:00 | Bis 12 Uhr Standard, 12–18 Uhr Zu-Hause-Profil, danach wieder Standard. Heizungsmodus AUTOMATIK. |
+| Urlaub abwesend, ab 12 Uhr bis zu einem späteren Tag | Bis 12 Uhr Standard, ab 12 Uhr Bereitschaft und keine Komfortzeiten, bis zum Rückkehrvorlauf. |
+| Urlaub abwesend, Rückkehr heute 12:00 | Bis 10 Uhr Bereitschaft und keine Komfortzeiten, ab 10 Uhr AUTOMATIK und Warmwasser-Vorbereitung, ab 12 Uhr Zu-Hause-Profil (standardmäßig bis 22 Uhr). |
+| Urlaub abwesend, ganztägig | Ganzer Tag Bereitschaft, keine Komfortzeiten. Kein vorgezogener Rückkehrzeitpunkt. |
+| Feiertag und gleichzeitig Abwesenheit | Abwesenheit hat bei den Standardprioritäten Vorrang, außerhalb der Abwesenheit Zu-Hause-Profil. |
+
+Der Rückkehrvorlauf gilt für Regeln mit dem Profil **Keine Komfortzeiten** und einem Termin mit Uhrzeit: Die Vorbereitung kann auch außerhalb der normalen Komfortzeiten beginnen und über Mitternacht reichen. Sie beginnt nicht vor dem Terminbeginn. Bei einem kürzeren Termin als dem Vorlauf entfällt daher die Bereitschaftsphase. Bei 0 Minuten beginnt das Zu-Hause-Profil erst bei Rückkehr. Andere gleichzeitig passende Regeln behalten ihre Priorität. Nach Ende eines normalen Urlaubstermins gilt wieder das Standardprofil, sofern keine andere Regel passt.
+
+Die Betriebsart wird bei der nächsten Ausführung umgestellt, standardmäßig alle 15 Minuten. Das ISG-Programm für den heutigen Tag wird bereits beim ersten erfolgreichen Lauf anhand aller bekannten heutigen Terminabschnitte geplant; andere Wochentage bleiben bei den saisonalen Standardzeiten. Das ISG nutzt ein 15-Minuten-Raster: Eine teilweise abwesende Viertelstunde bleibt ohne Komfort, sonst kann die Vorbereitung oder das Zu-Hause-Profil auf die ganze Viertelstunde erweitert werden. Sind mehr als drei Komfortfenster erforderlich, bleibt das Warmwasserprogramm unverändert und der Fehler wird gemeldet; der Heizungsmodus wird unabhängig davon verarbeitet. Eine tatsächliche Warmwassertemperatur zur Rückkehr kann der Adapter nicht garantieren.
+
+Für diese Funktion die direkte Familien-iCal-Adresse verwenden (empfohlen). Bei calendar.0 müssen die Termine eindeutige Start- und Endzeitangaben enthalten; reine Titel werden als ganztägig behandelt. Ein State, der nur heutige Termine enthält, kann einen Rückkehrvorlauf über Mitternacht nicht zuverlässig abbilden.
+
 ## Neu in Version 0.8.0: gemeinsame Steuerung und Sommerprofil
 
 Die neue Betriebsart ist **optional**. Ein Update allein aktiviert sie nicht und verändert keine bisherigen Regeln oder Zugangsdaten.
@@ -19,7 +39,7 @@ Die neue Betriebsart ist **optional**. Ein Update allein aktiviert sie nicht und
 
 ### Gemeinsame Kalender-Regeln
 
-Alle Einträge, die den heutigen Kalendertag in Europe/Berlin überlappen, werden einmal aus dem Familienkalender gelesen. Die höchste passende Priorität bestimmt **beide** Aktionen. Die Standardregeln sind editierbar; Groß-/Kleinschreibung wird ignoriert.
+Die für den heutigen Kalendertag und den Rückkehrvorlauf relevanten Einträge werden aus dem Familienkalender gelesen. Die höchste zur jeweiligen Uhrzeit passende Priorität bestimmt **beide** Aktionen. Die Standardregeln sind editierbar; Groß-/Kleinschreibung wird ignoriert.
 
 | Priorität | Kalender-Titel | Vergleich | Heizungsmodus | Warmwasserprofil |
 |---:|---|---|---|---|
@@ -30,9 +50,9 @@ Alle Einträge, die den heutigen Kalendertag in Europe/Berlin überlappen, werde
 
 Bei Bedarf kann der Titelvergleich auf „ist gleich“ geändert werden. Abwesenheit muss eine höhere Priorität als Urlaub und Feiertage haben. Das optionale öffentliche Feiertags-iCal wird bei Bedarf geprüft; ein erkannter Feiertag zählt als zusätzlicher Titel „Feiertag“. Ein entsprechender Titel im Familienkalender funktioniert auch ohne öffentliche Feiertagsquelle.
 
-Die alte Vorlauf-/Ende-Verschiebung gilt nur für die getrennte Betriebsart-Steuerung. Die gemeinsamen Regeln gelten jeweils für den gesamten überlappenden Kalendertag. Der Standardmodus kann auch „Unverändert“ sein; dann erfolgt keine automatische Rückkehr aus Bereitschaft. Der voreingestellte Modus AUTOMATIK stellt nach Abwesenheit die Betriebsart wieder her.
+Die alte Vorlauf-/Ende-Verschiebung gilt nur für die getrennte Betriebsart-Steuerung. Die gemeinsamen Regeln berücksichtigen die genauen Terminzeiten und den eigenen Rückkehrvorlauf. Der Standardmodus kann auch „Unverändert“ sein; dann erfolgt keine automatische Rückkehr aus Bereitschaft. Der voreingestellte Modus AUTOMATIK stellt nach Abwesenheit die Betriebsart wieder her.
 
-**Abwesenheit:** Nur für den aktuellen Tag werden alle drei Komfort-Zeitfenster als ungenutzt (`128;128`) gesetzt und der gewählte Heizungsmodus geschrieben. Das leere Tagesprogramm wurde per simuliertem ISG getestet, noch nicht an einer realen LWZ. Es ist keine vollständige Abschaltung des Geräts oder Garantie, dass keine Warmwasserbereitung stattfindet (z. B. Eco-Sollwert oder Gerätefunktionen). Bereitschaft betrifft auch die Raumheizung. Vor dem Livebetrieb im Testmodus prüfen und danach das Verhalten der Anlage kontrollieren. Außerhalb des Abwesenheitstags bleibt das Saison-Standardprogramm erhalten.
+**Abwesenheit:** Bei ganztägiger Abwesenheit werden für den aktuellen Tag alle drei Komfort-Zeitfenster als ungenutzt (`128;128`) gesetzt; bei Terminen mit Uhrzeit entfallen die Komfortzeiten nur während des betreffenden Abschnitts vor der Rückkehrvorbereitung. Der gewählte Heizungsmodus wird zur nächsten Ausführung geschrieben. Das leere Tagesprogramm wurde per simuliertem ISG getestet, noch nicht an einer realen LWZ. Es ist keine vollständige Abschaltung des Geräts oder Garantie, dass keine Warmwasserbereitung stattfindet (z. B. Eco-Sollwert oder Gerätefunktionen). Bereitschaft betrifft auch die Raumheizung. Vor dem Livebetrieb im Testmodus prüfen und danach das Verhalten der Anlage kontrollieren. Außerhalb von Abwesenheit, Rückkehr und anderen Sonderprofilen bleibt das Saison-Standardprogramm erhalten.
 
 Nach einer gültigen gemeinsamen Kalenderentscheidung werden Heizungsmodus und ISG-Programm separat ausgeführt; ein Gerätefehler bei einem Ausgang soll den anderen nicht blockieren. Fehler beim Ermitteln der gemeinsamen Entscheidung verhindern beide Schreibvorgänge. Bei Kalenderfehlern kann eine zuvor gesetzte Betriebsart bestehen bleiben; `result.lastError` und `warmwater.lastError` kontrollieren.
 
@@ -49,7 +69,7 @@ Nach einer gültigen gemeinsamen Kalenderentscheidung werden Heizungsmodus und I
 
 Beide Grenzwerte und alle drei Sommer-Zeitfenster sind frei einstellbar. Die Sommergrenze muss höher als die Wintergrenze sein. Bei Werten zwischen beiden Grenzen bleibt die zuletzt gewählte Saison erhalten (Hysterese), auch nach einem Adapter-Neustart. Bei fehlendem, nicht bestätigtem, ungültigem oder veraltetem Sensorwert bleibt die zuletzt gespeicherte Saison erhalten; ohne bisherige Saison gilt Winter. Der letzte gültige Temperaturwert wird weiterhin angezeigt, deshalb zusätzlich den Temperaturstatus beachten. Bei deaktivierter Sommerautomatik gilt Winter.
 
-Die Saison bestimmt die Standardzeiten für **alle sieben Wochentage**. Eine gewinnende Regel „Zu Hause/Feiertag“ oder „Keine Komfortzeiten“ überschreibt nur den heutigen Tag, also auch im Sommer. Beim nächsten erfolgreichen Tageswechsel wird der vorherige Wochentag mit den aktuellen Standardzeiten wiederhergestellt. Die Sommerautomatik ändert keine Heizungs-Betriebsart.
+Die Saison bestimmt die Standardzeiten für **alle sieben Wochentage**. Eine gewinnende Regel „Zu Hause/Feiertag“ oder „Keine Komfortzeiten“ überschreibt nur den relevanten Abschnitt des heutigen Tages (bei ganztägigen Terminen den ganzen Tag), also auch im Sommer. Beim nächsten erfolgreichen Tageswechsel wird der vorherige Wochentag mit den aktuellen Standardzeiten wiederhergestellt. Die Sommerautomatik ändert keine Heizungs-Betriebsart.
 
 Kontrolle unter `heizungsmodi.0.warmwater.*`:
 - `season`: summer oder winter.
@@ -168,7 +188,7 @@ Angenommen, „Urlaub“ ist vom 30.12.2026 bis einschließlich 08.01.2027 einge
 | Sa, 09.01., nach Ende des Termins | Alle Tage wieder im Standardprofil (Freitag wieder 05:30–07:30 und 13:00–22:00) |
 | Mo, 11.01. | Normaler Werktagsbetrieb |
 
-Das komplette Wochenprogramm wird immer aus den konfigurierten Saison-Standardwerten neu aufgebaut. Nur der heutige Wochentag wird bei Urlaub zu Hause oder Feiertag (und bei gemeinsamer Steuerung auch Abwesenheit) überschrieben. Zukünftige Urlaubstage werden nicht vorab eingetragen. Beim nächsten erfolgreichen Tageswechsel wird der vorherige Wochentag auf Standard gesetzt. Manuelle Abweichungen werden im Livebetrieb überschrieben.
+Das komplette Wochenprogramm wird immer aus den konfigurierten Saison-Standardwerten neu aufgebaut. Nur der heutige Wochentag wird bei Urlaub zu Hause oder Feiertag (und bei gemeinsamer Steuerung auch Abwesenheit) überschrieben. In der gemeinsamen Steuerung werden Termine mit Uhrzeit und der Rückkehrvorlauf innerhalb des heutigen Tages berücksichtigt. Zukünftige Urlaubstage werden nicht vorab eingetragen. Beim nächsten erfolgreichen Tageswechsel wird der vorherige Wochentag auf Standard gesetzt. Manuelle Abweichungen werden im Livebetrieb überschrieben.
 
 ## 6. Warmwasser: Wie wird geschrieben?
 
@@ -189,11 +209,11 @@ Unter **Objekte → heizungsmodi.0 → warmwater**:
 | Datenpunkt | Bedeutung |
 |---|---|
 | `status` | Ergebnis der letzten Prüfung (siehe unten) |
-| `reason` | `normal`, `vacation-home`, `vacation-away`, `holiday` |
+| `reason` | `normal`, `vacation-home`, `vacation-away`, `holiday`, `return-home` (Rückkehr bzw. Vorbereitung); bei gemeinsamer Steuerung Grund zum Prüfzeitpunkt |
 | `lastEvaluation` | Zeitpunkt der letzten aktivierten Prüfung (ISO-Zeitstempel in UTC) |
 | `lastError` | Letzte Fehlermeldung; leer, wenn die Prüfung keinen Fehler gemeldet hat |
 | `currentProgram` | Zuletzt gelesenes bzw. nach Schreiben verifiziertes Wochenprogramm |
-| `desiredProgram` | Berechnetes Soll-Wochenprogramm |
+| `desiredProgram` | Berechnetes Soll-Wochenprogramm einschließlich aller heutigen Terminabschnitte |
 | `originalProgram` | Gesicherter Stand vor der ersten Live-Änderung; dient zur manuellen Wiederherstellung |
 | `holidayCache` | Tagesbezogener Feiertags-Cache (kann während Urlaub leer bleiben) |
 

@@ -2,6 +2,9 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.IsgProgramClient = exports.DEFAULT_PROGRAM = exports.DEFAULT_HOLIDAYS = exports.DEFAULT_HOLIDAY_URL = void 0;
 exports.dayKey = dayKey;
+exports.shiftDay = shiftDay;
+exports.berlinMidnight = berlinMidnight;
+exports.berlinSlot = berlinSlot;
 exports.dateStateKey = dateStateKey;
 exports.eventTitles = eventTitles;
 exports.classifyDay = classifyDay;
@@ -12,8 +15,11 @@ exports.parseIsgProgram = parseIsgProgram;
 exports.sameProgram = sameProgram;
 exports.holidayFromIcs = holidayFromIcs;
 exports.fetchHoliday = fetchHoliday;
+exports.familyEventsFromIcs = familyEventsFromIcs;
 exports.familyTitlesFromIcs = familyTitlesFromIcs;
+exports.familyEventsFromState = familyEventsFromState;
 exports.fetchFamilyTitles = fetchFamilyTitles;
+exports.fetchFamilyEvents = fetchFamilyEvents;
 const node_ical_1 = require("node-ical");
 exports.DEFAULT_HOLIDAY_URL = 'https://calendar.google.com/calendar/ical/de.german%23holiday%40group.v.calendar.google.com/public/basic.ics';
 exports.DEFAULT_HOLIDAYS = 'Neujahr;Neujahrstag;Heilige Drei Könige;Erscheinungsfest;Karfreitag;Ostermontag;Tag der Arbeit;1. Mai;Maifeiertag;Christi Himmelfahrt;Pfingstmontag;Fronleichnam;Tag der Deutschen Einheit;Allerheiligen;1. Weihnachtstag;2. Weihnachtstag;1. Weihnachtsfeiertag;2. Weihnachtsfeiertag;Erster Weihnachtstag;Zweiter Weihnachtstag;Erster Weihnachtsfeiertag;Zweiter Weihnachtsfeiertag;Weihnachten';
@@ -32,6 +38,33 @@ function dayKey(date) {
         throw new Error('Invalid date');
     const parts = Object.fromEntries(berlin.formatToParts(date).map(p => [p.type, p.value]));
     return parts.year + '-' + parts.month + '-' + parts.day;
+}
+const berlinClock = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+});
+function clockParts(ms) {
+    return Object.fromEntries(berlinClock.formatToParts(new Date(ms)).filter(p => p.type !== 'literal').map(p => [p.type, Number(p.value)]));
+}
+function shiftDay(day, offset) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day))
+        throw new Error('Invalid calendar date');
+    const d = new Date(day + 'T00:00:00Z');
+    if (!Number.isFinite(d.getTime()) || d.toISOString().slice(0, 10) !== day)
+        throw new Error('Invalid calendar date');
+    d.setUTCDate(d.getUTCDate() + offset);
+    return d.toISOString().slice(0, 10);
+}
+// Berlin local midnight is unambiguous (DST changes occur later in the day).
+function berlinMidnight(day) {
+    const target = Date.parse(shiftDay(day, 0) + 'T00:00:00Z');
+    const parts = clockParts(target);
+    const local = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second);
+    return target - (local - target);
+}
+function berlinSlot(ms) {
+    const p = clockParts(ms);
+    return p.hour * 4 + Math.floor(p.minute / 15);
 }
 function dateStateKey(value) {
     if (typeof value === 'string') {
@@ -275,16 +308,15 @@ async function fetchHoliday(url, today, titles) {
         throw new Error('Holiday feed is too large');
     return holidayFromIcs(text, today, titles);
 }
-/** Titles of events that overlap the requested Berlin calendar day.
- * Date-only DTEND is exclusive, so a vacation ending today no longer matches. */
-function familyTitlesFromIcs(text, today) {
+/** Family calendar events relevant to the Berlin day, including timed
+ * returns at midnight and a bounded lookahead for return preparation. */
+function familyEventsFromIcs(text, today, lookAheadMinutes = 0, includeMidnightReturns = false) {
     if (!/^BEGIN:VCALENDAR\s*$/m.test(text) || !/^END:VCALENDAR\s*$/m.test(text)) {
         throw new Error('Family calendar did not return valid iCal data; ISG unchanged');
     }
     const result = [];
-    const reference = new Date(today + 'T12:00:00Z').getTime();
-    if (!Number.isFinite(reference))
-        throw new Error('Invalid calendar date');
+    const lower = berlinMidnight(today);
+    const upper = berlinMidnight(shiftDay(today, 1)) + lookAheadMinutes * 60000;
     const events = Object.values(node_ical_1.sync.parseICS(text));
     function titleOf(event) {
         if (typeof event.summary === 'string')
@@ -299,22 +331,30 @@ function familyTitlesFromIcs(text, today) {
     function dateNumber(date) {
         return Date.parse(dayKey(date) + 'T00:00:00Z') / 86400000;
     }
-    const todayNumber = Date.parse(today + 'T00:00:00Z') / 86400000;
-    function overlaps(start, end, allDay) {
-        if (!Number.isFinite(start.getTime()))
+    function add(title, start, end, allDay, days) {
+        if (!Number.isFinite(start.getTime()) || (end && !Number.isFinite(end.getTime())))
             throw new Error('Invalid family calendar event date');
-        if (end && !Number.isFinite(end.getTime()))
-            throw new Error('Invalid family calendar event end date');
+        let from = start.getTime(), to = end?.getTime() ?? from;
         if (allDay) {
-            const first = dateNumber(start);
-            const lastExclusive = end ? Math.max(first + 1, dateNumber(end)) : first + 1;
-            return first <= todayNumber && todayNumber < lastExclusive;
+            const date = dayKey(start);
+            const duration = days ?? Math.max(1, end ? dateNumber(end) - dateNumber(start) : 1);
+            from = berlinMidnight(date);
+            to = berlinMidnight(shiftDay(date, duration));
         }
-        const last = end && end.getTime() > start.getTime() ? new Date(end.getTime() - 1) : start;
-        return dayKey(start) <= today && dayKey(last) >= today;
+        else if (to < from) {
+            throw new Error('Invalid family calendar event end date');
+        }
+        else if (to === from) {
+            // A point appointment has no duration: preserve the legacy day match,
+            // but do not treat it as a timed absence with a return lead.
+            if (includeMidnightReturns)
+                return;
+            to = from + 1;
+        }
+        if (from < upper && (to > lower || (includeMidnightReturns && !allDay && to === lower))) {
+            result.push({ title, start: from, end: to, allDay });
+        }
     }
-    // node-ical's EXDATE keys can differ from the all-day recurrence date in
-    // Europe/Berlin (UTC midnight vs. local midnight). Compare the actual dates.
     function sameOccurrence(value, date, allDay) {
         return value instanceof Date && Number.isFinite(value.getTime()) &&
             (allDay ? dayKey(value) === dayKey(date) : value.getTime() === date.getTime());
@@ -326,8 +366,7 @@ function familyTitlesFromIcs(text, today) {
             throw new Error('Family calendar event has no start date');
         const allDay = event.datetype === 'date';
         if (!event.rrule) {
-            if (overlaps(event.start, event.end, allDay))
-                result.push(titleOf(event));
+            add(titleOf(event), event.start, event.end, allDay);
             continue;
         }
         const duration = Math.max(0, (event.end?.getTime() ?? event.start.getTime()) - event.start.getTime());
@@ -336,31 +375,63 @@ function familyTitlesFromIcs(text, today) {
         const durationDays = allDay ? Math.max(1, event.end ? dateNumber(event.end) - dateNumber(event.start) : 1) : 0;
         const exceptions = event.exdate && typeof event.exdate === 'object' ? Object.values(event.exdate) : [];
         const overrides = Object.values(event.recurrences ?? {});
-        const occurrences = event.rrule.between(new Date(reference - 2 * 86400000 - Math.max(duration, durationDays * 86400000)), new Date(reference + 2 * 86400000), true);
+        const occurrences = event.rrule.between(new Date(lower - 2 * 86400000 - Math.max(duration, durationDays * 86400000)), new Date(upper + 86400000), true);
         for (const start of occurrences) {
             if (exceptions.some(date => sameOccurrence(date, start, allDay)) ||
                 overrides.some(override => sameOccurrence(override.recurrenceid, start, allDay)))
                 continue;
-            if (allDay) {
-                const first = dateNumber(start);
-                if (first <= todayNumber && todayNumber < first + durationDays)
-                    result.push(titleOf(event));
-            }
-            else if (overlaps(start, new Date(start.getTime() + duration), false)) {
-                result.push(titleOf(event));
-            }
+            add(titleOf(event), start, new Date(start.getTime() + duration), allDay, allDay ? durationDays : undefined);
         }
         for (const override of overrides) {
-            if (override.status !== 'CANCELLED' && override.start &&
-                overlaps(override.start, override.end, override.datetype === 'date')) {
-                result.push(titleOf(override));
+            if (override.status !== 'CANCELLED' && override.start) {
+                add(titleOf(override), override.start, override.end, override.datetype === 'date');
             }
         }
     }
     return result;
 }
-/** Do not log or persist the family's potentially private iCal URL or events. */
-async function fetchFamilyTitles(url, today) {
+/** Legacy separate rules intentionally use day overlap, not exact times. */
+function familyTitlesFromIcs(text, today) {
+    return familyEventsFromIcs(text, today).map(e => e.title);
+}
+/** Keep title-only calendar.0 states compatible with the legacy daily behavior.
+ * Only use exact times when both dates are unambiguous. */
+function familyEventsFromState(raw, today) {
+    const titles = eventTitles(raw);
+    const array = (typeof raw === 'string' ? JSON.parse(raw) : raw);
+    const dayStart = berlinMidnight(today), dayEnd = berlinMidnight(shiftDay(today, 1));
+    function parse(value) {
+        if (typeof value === 'number' && Number.isFinite(value))
+            return value < 1e12 ? value * 1000 : value;
+        if (typeof value !== 'string')
+            return undefined;
+        if (/^\d{4}-\d{2}-\d{2}$/.test(value))
+            return berlinMidnight(value);
+        if (!/^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(value))
+            return undefined;
+        const ms = Date.parse(value);
+        return Number.isFinite(ms) ? ms : undefined;
+    }
+    return array.map((event, i) => {
+        const startRaw = event.start ?? event.startDate ?? event.begin;
+        const endRaw = event.end ?? event.endDate;
+        if (startRaw == null && endRaw == null)
+            return { title: titles[i], start: dayStart, end: dayEnd, allDay: true };
+        const start = parse(startRaw), end = parse(endRaw);
+        if (start === undefined || end === undefined || end <= start)
+            throw new Error('Calendar state has incomplete or ambiguous event times; use the family iCal URL');
+        const allDay = event.allDay === true || (typeof startRaw === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(startRaw));
+        if (allDay) {
+            const first = berlinMidnight(dayKey(new Date(start)));
+            const last = berlinMidnight(dayKey(new Date(end)));
+            if (last <= first)
+                throw new Error('Calendar state has invalid all-day end date');
+            return { title: titles[i], start: first, end: last, allDay };
+        }
+        return { title: titles[i], start, end, allDay };
+    });
+}
+async function downloadFamilyCalendar(url) {
     let parsed;
     try {
         parsed = new URL(url);
@@ -383,8 +454,22 @@ async function fetchFamilyTitles(url, today) {
     const text = await response.text();
     if (text.length > 4000000)
         throw new Error('Family calendar is too large; ISG unchanged');
+    return text;
+}
+/** Do not log or persist the family's potentially private iCal URL or events. */
+async function fetchFamilyTitles(url, today) {
+    const text = await downloadFamilyCalendar(url);
     try {
         return familyTitlesFromIcs(text, today);
+    }
+    catch {
+        throw new Error('Family calendar could not be parsed; ISG unchanged');
+    }
+}
+async function fetchFamilyEvents(url, today, leadMinutes) {
+    const text = await downloadFamilyCalendar(url);
+    try {
+        return familyEventsFromIcs(text, today, leadMinutes, true);
     }
     catch {
         throw new Error('Family calendar could not be parsed; ISG unchanged');
