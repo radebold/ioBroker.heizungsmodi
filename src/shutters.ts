@@ -107,7 +107,7 @@ export function makePlan(instance:string, day:string, nowMinutes:number, current
             let value=base[k];
             if(!restoreOnly && requested)value=later(value,requested);
             // Once applied, don't shorten a delay later the same day. Restore on the next day.
-            if(!restoreOnly&&wasToday&&previous)value=later(value,previous.applied);
+            if(!restoreOnly&&wasToday&&previous&&nowMinutes>0)value=later(value,previous.applied);
             if(current[k]!==value)patch[k]=value;
             if(previous||value!==base[k])entries[k]={original:base[k],applied:value,previous:current[k]};
             if(value!==base[k])retained[k]={original:base[k],applied:value};
