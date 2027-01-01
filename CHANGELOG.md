@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.0
+
+- Optional Shuttercontrol calendar exceptions per group, configurable New Year and one-day manual times.
+- Guarded partial configuration patches, write-ahead restore backup, alarm checks, conflict detection, dry-run, Admin setup and tests.
+
 ## 0.8.2
 
 - Evaluate shared rules by precise timed calendar intervals; retain all-day and separate-mode behavior.

@@ -38,12 +38,14 @@ const node_crypto_1 = require("node:crypto");
 const warmwater_1 = require("./warmwater");
 const rules_1 = require("./rules");
 const timeline_1 = require("./timeline");
+const shutters_1 = require("./shutters");
 class Heizungsmodi extends utils.Adapter {
     constructor(options = {}) {
         super({
             ...options,
             name: 'heizungsmodi',
         });
+        this.shareFamilyEvents = false;
         this.on('ready', this.onReady.bind(this));
         this.on('stateChange', this.onStateChange.bind(this));
         this.on('unload', this.onUnload.bind(this));
@@ -95,12 +97,121 @@ class Heizungsmodi extends utils.Adapter {
         }
     }
     async evaluateAll(trigger) {
-        if (this.config.unifiedEnabled === true) {
-            await this.evaluateWarmwater(true, trigger);
+        this.familyEventsCache = undefined;
+        this.shareFamilyEvents = true;
+        try {
+            try {
+                await this.evaluateShutters();
+            }
+            catch (error) {
+                this.log.warn('Shuttercontrol evaluation failed: ' + this.errorToString(error));
+            }
+            if (this.config.unifiedEnabled === true) {
+                await this.evaluateWarmwater(true, trigger);
+            }
+            else {
+                await this.evaluateHeatingMode(trigger);
+                await this.evaluateWarmwater();
+            }
         }
-        else {
-            await this.evaluateHeatingMode(trigger);
-            await this.evaluateWarmwater();
+        finally {
+            this.shareFamilyEvents = false;
+            this.familyEventsCache = undefined;
+        }
+    }
+    async evaluateShutters() {
+        const native = this.config;
+        const labels = { status: 'Status', lastError: 'Last error', lastEvaluation: 'Last evaluation', desired: 'Desired times (JSON)', backup: 'Internal temporary configuration backup', manualDate: 'Manual override date (YYYY-MM-DD)', manualLiving: 'Manual living opening time (HH:MM)', manualSleep: 'Manual sleeping opening time (HH:MM)', manualChildren: 'Manual children opening time (HH:MM)' };
+        for (const [id, label] of Object.entries(labels)) {
+            await this.setObjectNotExistsAsync('shutters.' + id, { type: 'state', common: { name: label, type: 'string', role: 'text', read: true, write: id.startsWith('manual'), def: '' }, native: {} });
+        }
+        const set = async (id, value) => { await this.setStateChangedAsync('shutters.' + id, { val: value, ack: true }); };
+        const get = async (id) => String((await this.getStateAsync('shutters.' + id))?.val ?? '');
+        try {
+            const now = new Date(), today = (0, warmwater_1.dayKey)(now);
+            await set('lastEvaluation', now.toISOString());
+            await set('lastError', '');
+            const backup = await get('backup');
+            if (native.shuttersEnabled !== true && !backup) {
+                await set('status', 'disabled');
+                return;
+            }
+            const instance = native.shuttersInstance?.trim() || 'shuttercontrol.0';
+            if (!/^shuttercontrol\.\d+$/.test(instance))
+                throw Error('Select a Shuttercontrol instance (shuttercontrol.N)');
+            const id = 'system.adapter.' + instance;
+            const journal = (0, shutters_1.validateJournal)(backup, instance);
+            const obj = await this.getForeignObjectAsync(id);
+            if (!obj || obj.type !== 'instance' || !obj.native || obj.common.enabled !== true)
+                throw Error('Shuttercontrol instance not running/enabled or not readable');
+            if (!String(obj.common.version ?? '').startsWith('3.0.'))
+                throw Error('Shuttercontrol 3.0.x required; revalidate time fields before another version');
+            const scNative = obj.native;
+            const current = (0, shutters_1.readFields)(scNative);
+            let desired = {};
+            let calendarError = '';
+            if (native.shuttersEnabled === true) {
+                let events = [];
+                try {
+                    const lead = native.unifiedEnabled === true ? (0, timeline_1.returnLead)(native.unifiedReturnLead) : 0;
+                    events = await this.readFamilyEvents(native, today, lead);
+                }
+                catch {
+                    calendarError = 'Family calendar unavailable; calendar exceptions not changed';
+                }
+                desired = (0, shutters_1.requestedTimes)(events, today, native, await get('manualDate'), { Living: await get('manualLiving'), Sleep: await get('manualSleep'), Children: await get('manualChildren') });
+                // On an unavailable calendar, retain today's existing restriction; a stale prior-day override
+                // can still be restored without trusting missing calendar data.
+            }
+            const holiday = await this.getForeignStateAsync(instance + '.control.Holiday');
+            if (typeof holiday?.val !== 'boolean' || (holiday.q ?? 0) !== 0)
+                throw Error('Shuttercontrol holiday state unavailable');
+            const plan = (0, shutters_1.makePlan)(instance, today, (0, shutters_1.clockMinutes)(now), current, desired, journal, holiday.val, scNative.satIsWeek === true, native.shuttersEnabled !== true);
+            await set('desired', JSON.stringify({ date: today, requested: desired, effective: plan.effective, skipped: plan.skipped }));
+            if (calendarError)
+                await set('lastError', calendarError);
+            const dry = native.dryRun !== false || native.shuttersDryRun !== false;
+            const keys = Object.keys(plan.patch);
+            if (dry) {
+                await set('status', `DRY-RUN: ${keys.length} time fields would change${calendarError ? ' (calendar unavailable)' : ''}`);
+                return;
+            }
+            if (keys.length) {
+                // Never restart/reconfigure Shuttercontrol during a known safety alarm (or when an alarm state is unknown).
+                for (const key of ['alarmFrost', 'alarmFire', 'alarmRain', 'alarmWind1', 'alarmWind2']) {
+                    const stateId = scNative[key];
+                    if (typeof stateId !== 'string' || !stateId.trim())
+                        continue;
+                    const state = await this.getForeignStateAsync(stateId);
+                    if (!state || state.val !== false || state.ack !== true || (state.q ?? 0) !== 0)
+                        throw Error('Shuttercontrol alarm active or unavailable: ' + key + '; time settings unchanged');
+                }
+                const protectedKeys = [...(obj.protectedNative ?? []), ...(obj.encryptedNative ?? [])];
+                if (keys.some(k => protectedKeys.includes(k)))
+                    throw Error('Protected time field; configuration unchanged');
+                // Write only the specific scalar time fields. Never replace the complete instance object.
+                const latest = await this.getForeignObjectAsync(id);
+                if (!latest || Object.keys(current).some(k => latest.native[k] !== current[k]))
+                    throw Error('Shuttercontrol settings changed during evaluation; retry');
+                if ((0, warmwater_1.dayKey)(new Date()) !== today)
+                    throw Error('Date changed during evaluation; retry');
+                const serialized = JSON.stringify(plan.next);
+                await set('backup', serialized);
+                if (await get('backup') !== serialized)
+                    throw Error('Could not persist shutter time backup');
+                await this.extendForeignObjectAsync(id, { native: plan.patch });
+                const check = await this.getForeignObjectAsync(id);
+                if (!check || keys.some(k => check.native[k] !== plan.patch[k]))
+                    throw Error('Shuttercontrol configuration read-back differs; backup retained');
+            }
+            await set('backup', plan.final ? JSON.stringify(plan.final) : '');
+            await set('status', `${keys.length ? 'Time settings updated and verified' : 'No time settings changed'}${plan.skipped.length ? '; too late: ' + plan.skipped.join(', ') : ''}${calendarError ? '; calendar unavailable' : ''}`);
+        }
+        catch (error) {
+            const message = this.errorToString(error);
+            await set('lastError', message);
+            await set('status', 'error; see lastError');
+            this.log.warn('Shuttercontrol special times: ' + message);
         }
     }
     getConfig() {
@@ -331,8 +442,14 @@ class Heizungsmodi extends utils.Adapter {
         return url ? (0, warmwater_1.fetchFamilyTitles)(url, today) : (0, warmwater_1.eventTitles)(await this.readFamilyState(native, today));
     }
     async readFamilyEvents(native, today, lead) {
+        const key = today + ':' + lead;
+        if (this.shareFamilyEvents && this.familyEventsCache?.key === key)
+            return this.familyEventsCache.value;
         const url = this.toStringSafe(native.wwFamilyIcsUrl).trim();
-        return url ? (0, warmwater_1.fetchFamilyEvents)(url, today, lead) : (0, warmwater_1.familyEventsFromState)(await this.readFamilyState(native, today), today);
+        const value = url ? (0, warmwater_1.fetchFamilyEvents)(url, today, lead) : this.readFamilyState(native, today).then(raw => (0, warmwater_1.familyEventsFromState)(raw, today));
+        if (this.shareFamilyEvents)
+            this.familyEventsCache = { key, value };
+        return value;
     }
     async isHoliday(native, today, holidayTitles) {
         const url = native.wwHolidayUrl?.trim() || warmwater_1.DEFAULT_HOLIDAY_URL;
