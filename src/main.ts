@@ -110,7 +110,14 @@ class Heizungsmodi extends utils.Adapter {
             await this.setStateAsync('info.connection', { val: true, ack: true });
             await this.setStateAsync('result.dryRun', { val: this.getConfig().dryRun, ack: true });
 
-            await this.evaluateAll('scheduled-start');
+            // The adapter runs as a scheduled one-shot process. A manual trigger may
+            // have been set while it was stopped, so acknowledge it at startup.
+            // Every startup evaluates the calendar anyway.
+            const pendingForce = await this.getStateAsync('control.forceEvaluation');
+            if (pendingForce?.val === true) {
+                await this.setStateAsync('control.forceEvaluation', { val: false, ack: true });
+            }
+            await this.evaluateAll(pendingForce?.val === true ? 'manual-pending' : 'scheduled-start');
         } finally {
             await this.finishScheduledRun();
         }
