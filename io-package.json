@@ -1,8 +1,12 @@
 {
   "common": {
     "name": "heizungsmodi",
-    "version": "0.8.2",
+    "version": "0.9.0",
     "news": {
+      "0.9.0": {
+        "de": "Optionale kalenderbasierte Rollladen-Sonderzeiten für drei Shuttercontrol-Bereiche mit Sicherung und Testmodus.",
+        "en": "Optional calendar-driven opening exceptions for three Shuttercontrol groups, with backup and dry-run."
+      },
       "0.8.2": {
         "de": "Uhrzeitgenaue gemeinsame Kalenderregeln mit einstellbarem Rückkehrvorlauf und Warmwasser-Vorbereitung. Ganztägige Termine bleiben unverändert.",
         "en": "Timed shared calendar rules with configurable return lead and hot-water preparation. All-day events retain their behavior."
@@ -188,7 +192,38 @@
     "wwSummerWeekdays": "16:00-22:00",
     "wwSummerFriday": "16:00-22:00",
     "wwSummerWeekend": "16:00-22:00",
-    "unifiedReturnLead": 120
+    "unifiedReturnLead": 120,
+    "shuttersEnabled": false,
+    "shuttersDryRun": true,
+    "shuttersInstance": "shuttercontrol.0",
+    "shuttersNewYear": true,
+    "shuttersNewYearTime": "12:00",
+    "shuttersRules": [
+      {
+        "enabled": true,
+        "titles": "Ausschlafen",
+        "weekdaysOnly": false,
+        "living": "12:00",
+        "sleep": "12:00",
+        "children": "12:00"
+      },
+      {
+        "enabled": false,
+        "titles": "Kind 1 krank;Kind 2 krank",
+        "weekdaysOnly": true,
+        "living": "",
+        "sleep": "",
+        "children": "10:00"
+      },
+      {
+        "enabled": false,
+        "titles": "Elternteil 1 krank;Elternteil 2 krank",
+        "weekdaysOnly": true,
+        "living": "",
+        "sleep": "10:00",
+        "children": ""
+      }
+    ]
   },
   "objects": [],
   "instanceObjects": [
@@ -474,6 +509,123 @@
         "type": "string",
         "read": true,
         "write": false,
+        "def": ""
+      },
+      "native": {}
+    },
+    {
+      "_id": "shutters.status",
+      "type": "state",
+      "common": {
+        "name": "Status",
+        "type": "string",
+        "role": "text",
+        "read": true,
+        "write": false,
+        "def": ""
+      },
+      "native": {}
+    },
+    {
+      "_id": "shutters.lastError",
+      "type": "state",
+      "common": {
+        "name": "Last error",
+        "type": "string",
+        "role": "text",
+        "read": true,
+        "write": false,
+        "def": ""
+      },
+      "native": {}
+    },
+    {
+      "_id": "shutters.lastEvaluation",
+      "type": "state",
+      "common": {
+        "name": "Last evaluation",
+        "type": "string",
+        "role": "text",
+        "read": true,
+        "write": false,
+        "def": ""
+      },
+      "native": {}
+    },
+    {
+      "_id": "shutters.desired",
+      "type": "state",
+      "common": {
+        "name": "Desired times (JSON)",
+        "type": "string",
+        "role": "text",
+        "read": true,
+        "write": false,
+        "def": ""
+      },
+      "native": {}
+    },
+    {
+      "_id": "shutters.backup",
+      "type": "state",
+      "common": {
+        "name": "Internal temporary configuration backup",
+        "type": "string",
+        "role": "text",
+        "read": true,
+        "write": false,
+        "def": ""
+      },
+      "native": {}
+    },
+    {
+      "_id": "shutters.manualDate",
+      "type": "state",
+      "common": {
+        "name": "Manual override date (YYYY-MM-DD)",
+        "type": "string",
+        "role": "text",
+        "read": true,
+        "write": true,
+        "def": ""
+      },
+      "native": {}
+    },
+    {
+      "_id": "shutters.manualLiving",
+      "type": "state",
+      "common": {
+        "name": "Manual living opening time (HH:MM)",
+        "type": "string",
+        "role": "text",
+        "read": true,
+        "write": true,
+        "def": ""
+      },
+      "native": {}
+    },
+    {
+      "_id": "shutters.manualSleep",
+      "type": "state",
+      "common": {
+        "name": "Manual sleeping opening time (HH:MM)",
+        "type": "string",
+        "role": "text",
+        "read": true,
+        "write": true,
+        "def": ""
+      },
+      "native": {}
+    },
+    {
+      "_id": "shutters.manualChildren",
+      "type": "state",
+      "common": {
+        "name": "Manual children opening time (HH:MM)",
+        "type": "string",
+        "role": "text",
+        "read": true,
+        "write": true,
         "def": ""
       },
       "native": {}
