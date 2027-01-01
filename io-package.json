@@ -1,8 +1,12 @@
 {
   "common": {
     "name": "heizungsmodi",
-    "version": "0.9.0",
+    "version": "0.9.1",
     "news": {
+      "0.9.1": {
+        "de": "Vorschau der Rollladenzeiten für morgen und sichere Vorbereitung nach 14 Uhr.",
+        "en": "Tomorrow shutter schedule preview and preparation after 14:00."
+      },
       "0.9.0": {
         "de": "Optionale kalenderbasierte Rollladen-Sonderzeiten für drei Shuttercontrol-Bereiche mit Sicherung und Testmodus.",
         "en": "Optional calendar-driven opening exceptions for three Shuttercontrol groups, with backup and dry-run."
