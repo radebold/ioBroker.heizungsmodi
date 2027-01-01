@@ -1,8 +1,12 @@
 {
   "common": {
     "name": "heizungsmodi",
-    "version": "0.9.1",
+    "version": "0.9.2",
     "news": {
+      "0.9.2": {
+        "de": "Korrektur der Rückstellung von Rollladen-Sonderzeiten für morgen und Zurücksetzen ausstehender manueller Auslöser beim Adapterstart.",
+        "en": "Restore tomorrow shutter defaults after exception removal and acknowledge pending manual triggers at startup."
+      },
       "0.9.1": {
         "de": "Vorschau der Rollladenzeiten für morgen und sichere Vorbereitung nach 14 Uhr.",
         "en": "Tomorrow shutter schedule preview and preparation after 14:00."
