@@ -1,6 +1,6 @@
 import * as utils from '@iobroker/adapter-core';
 import { createHash } from 'node:crypto';
-import { buildProgram, classifyDay, dateStateKey, dayKey, DEFAULT_HOLIDAY_URL, DEFAULT_PROGRAM, eventTitles, FamilyEvent, familyEventsFromState, fetchFamilyEvents, fetchFamilyTitles, fetchHoliday, IsgProgramClient, sameProgram, WarmwaterConfig } from './warmwater';
+import { buildProgram, classifyDay, dateStateKey, dayKey, DEFAULT_HOLIDAY_URL, DEFAULT_PROGRAM, eventTitles, FamilyEvent, shiftDay, familyEventsFromState, fetchFamilyEvents, fetchFamilyTitles, fetchHoliday, IsgProgramClient, sameProgram, WarmwaterConfig } from './warmwater';
 
 import { chooseSeason, MODES, normalizeUnifiedRules, Season, validTemperature } from './rules';
 import { prepareTimeline, returnLead, timelineDecision, timelineHolidayCanChange, timelineProgram } from './timeline';
@@ -201,7 +201,7 @@ class Heizungsmodi extends utils.Adapter {
             const scNative=obj.native as Record<string,unknown>;
             const current=readFields(scNative);
             let desired:Times={};let calendarError='';
-            const tomorrow=dayKey(new Date(now.getTime()+36*60*60*1000));
+            const tomorrow=shiftDay(today,1);
             const manualDate=await get('manualDate');
             const manual:Times={Living:await get('manualLiving'),Sleep:await get('manualSleep'),Children:await get('manualChildren')};
             const lead=native.unifiedEnabled===true?returnLead(native.unifiedReturnLead):0;
