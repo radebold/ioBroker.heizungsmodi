@@ -180,7 +180,7 @@ class Heizungsmodi extends utils.Adapter {
 
     private async evaluateShutters(): Promise<void> {
         const native = this.config as WarmwaterNativeConfig & HeatingAdapterConfig & ShutterConfig;
-        const labels:Record<string,string> = {status:'Status',lastError:'Last error',lastEvaluation:'Last evaluation',desired:'Desired times (JSON)',backup:'Internal temporary configuration backup',manualDate:'Manual override date (YYYY-MM-DD)',manualLiving:'Manual living opening time (HH:MM)',manualSleep:'Manual sleeping opening time (HH:MM)',manualChildren:'Manual children opening time (HH:MM)'};
+        const labels:Record<string,string> = {tomorrow:'Tomorrow preview (JSON)',nextUpdate:'Next scheduled evaluation (informational)',status:'Status',lastError:'Last error',lastEvaluation:'Last evaluation',desired:'Desired times (JSON)',backup:'Internal temporary configuration backup',manualDate:'Manual override date (YYYY-MM-DD)',manualLiving:'Manual living opening time (HH:MM)',manualSleep:'Manual sleeping opening time (HH:MM)',manualChildren:'Manual children opening time (HH:MM)'};
         for (const [id,label] of Object.entries(labels)) {
             await this.setObjectNotExistsAsync('shutters.'+id,{type:'state',common:{name:label,type:'string',role:'text',read:true,write:id.startsWith('manual'),def:''},native:{}});
         }
@@ -201,20 +201,38 @@ class Heizungsmodi extends utils.Adapter {
             const scNative=obj.native as Record<string,unknown>;
             const current=readFields(scNative);
             let desired:Times={};let calendarError='';
+            const tomorrow=dayKey(new Date(now.getTime()+36*60*60*1000));
+            const manualDate=await get('manualDate');
+            const manual:Times={Living:await get('manualLiving'),Sleep:await get('manualSleep'),Children:await get('manualChildren')};
+            const lead=native.unifiedEnabled===true?returnLead(native.unifiedReturnLead):0;
+            let tomorrowTimes:Times={};
+            let tomorrowAvailable=false;
             if(native.shuttersEnabled===true){
-                let events:FamilyEvent[]=[];
                 try {
-                    const lead=native.unifiedEnabled===true?returnLead(native.unifiedReturnLead):0;
-                    events=await this.readFamilyEvents(native,today,lead);
+                    const events=await this.readFamilyEvents(native,today,lead);
+                    desired=requestedTimes(events,today,native,manualDate,manual);
                 } catch {calendarError='Family calendar unavailable; calendar exceptions not changed';}
-                desired=requestedTimes(events,today,native,await get('manualDate'),{Living:await get('manualLiving'),Sleep:await get('manualSleep'),Children:await get('manualChildren')});
-                // On an unavailable calendar, retain today's existing restriction; a stale prior-day override
-                // can still be restored without trusting missing calendar data.
+                try {
+                    const futureEvents=await this.readFamilyEvents(native,tomorrow,lead);
+                    tomorrowTimes=requestedTimes(futureEvents,tomorrow,native,manualDate,manual);
+                    tomorrowAvailable=true;
+                } catch(error) {
+                    await set('tomorrow',JSON.stringify({date:tomorrow,status:'calendar-unavailable',error:this.errorToString(error)}));
+                }
             }
+            if(tomorrowAvailable) await set('tomorrow',JSON.stringify({date:tomorrow,status:'ready',requested:tomorrowTimes}));
+            // The adapter runs on a cron schedule. This is informational, not a timer.
+            await set('nextUpdate','Next configured adapter cron execution; refresh manually via control.forceEvaluation');
             const holiday=await this.getForeignStateAsync(instance+'.control.Holiday');
             if(typeof holiday?.val!=='boolean'||(holiday.q??0)!==0)throw Error('Shuttercontrol holiday state unavailable');
-            const plan=makePlan(instance,today,clockMinutes(now),current,desired,journal,holiday.val,scNative.satIsWeek===true,native.shuttersEnabled!==true);
-            await set('desired',JSON.stringify({date:today,requested:desired,effective:plan.effective,skipped:plan.skipped}));
+            // Prepare the next day only after all permitted opening windows have elapsed.
+            // If tomorrow's calendar is unavailable, do not erase an already prepared delay.
+            const prepareTomorrow=clockMinutes(now)>=840 && tomorrowAvailable && !calendarError && native.shuttersEnabled===true;
+            const targetDay=prepareTomorrow?tomorrow:today;
+            const targetTimes=prepareTomorrow?tomorrowTimes:desired;
+            const plan=makePlan(instance,targetDay,prepareTomorrow?0:clockMinutes(now),current,targetTimes,journal,
+                prepareTomorrow?false:holiday.val,scNative.satIsWeek===true,native.shuttersEnabled!==true);
+            await set('desired',JSON.stringify({date:targetDay,requested:targetTimes,effective:plan.effective,skipped:plan.skipped,preparedForTomorrow:prepareTomorrow}));
             if(calendarError) await set('lastError',calendarError);
             const dry=native.dryRun!==false||native.shuttersDryRun!==false;
             const keys=Object.keys(plan.patch);
